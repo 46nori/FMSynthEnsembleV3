@@ -56,6 +56,10 @@ constexpr int MENU_MAX_SMF_FILES = 255;
 // CSMボイスの有効化
 #define ENABLE_CSM                             1
 
+// CSM モードを選ぶ Bank Select MSB (1-127)
+// GS のバリエーション (1-63)、XG (64, 126, 127)、GM2 (120, 121) と重ならない値にする
+#define CSM_BANK_MSB                           125
+
 // CSM_Nの最大値(1-16)
 // (CSM_N_MAX-1) / 4 + 1個のモジュールのCH3を使用するので、その分NoteVoiceの最大数が減る
 #define CSM_N_MAX                              12
