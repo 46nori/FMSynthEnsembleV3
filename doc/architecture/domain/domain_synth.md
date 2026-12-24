@@ -227,6 +227,7 @@ classDiagram
         kMaxFmModules = 4$
         kMaxNoteVoices = 24$
         kMaxCsmVoices = 1$
+        kCsmReservedModules$
     }
 
     Voice <|-- NoteVoice

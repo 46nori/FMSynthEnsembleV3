@@ -6,6 +6,8 @@
 //
 #include "CsmSysExReceiver.h"
 
+#include "VendorSysEx.h"
+
 namespace {
 
 constexpr uint8_t kCmdBegin  = 0x10;
@@ -25,38 +27,18 @@ constexpr uint16_t ReadU14(const uint8_t* p) {
     return static_cast<uint16_t>((p[0] << 7) | p[1]);
 }
 
-/** @brief cmd から sum までの合計の下位 7bit が 0 か */
-bool IsChecksumValid(uint8_t cmd, const uint8_t* payload, uint16_t len) {
-    uint32_t sum = cmd;
-    for (uint16_t i = 0; i < len; ++i) {
-        sum += payload[i];
-    }
-    return len > 0 && (sum & 0x7f) == 0;
-}
-
 }  // namespace
 
 std::array<uint8_t, kCsmStatusMessageLength> EncodeCsmStatus(const CsmSysExStatus& status) {
-    std::array<uint8_t, kCsmStatusMessageLength> m{0xf0, 0x7d, 0x46, 0x4d, kCmdStatus,
-                                                   static_cast<uint8_t>(status.result), status.command};
-    int        pos    = 7;
-    const auto putU14 = [&](uint16_t v) {
-        m[pos++] = (v >> 7) & 0x7f;
-        m[pos++] = v & 0x7f;
-    };
-    putU14(status.next_block);
-    putU14(status.free_blocks);
-    putU14(status.total_blocks);
-    putU14(status.phrases);
-    putU14(status.max_phrases);
-
-    uint32_t sum = 0;
-    for (int i = 4; i < pos; ++i) {
-        sum += m[i];
-    }
-    m[pos++] = (0x80 - (sum & 0x7f)) & 0x7f;
-    m[pos]   = 0xf7;
-    return m;
+    VendorSysEx::Writer<kCsmStatusMessageLength> writer(kCmdStatus);
+    writer.PutU7(static_cast<uint8_t>(status.result));
+    writer.PutU7(status.command);
+    writer.PutU14(status.next_block);
+    writer.PutU14(status.free_blocks);
+    writer.PutU14(status.total_blocks);
+    writer.PutU14(status.phrases);
+    writer.PutU14(status.max_phrases);
+    return writer.Finish();
 }
 
 CsmSysExStatus CsmSysExReceiver::makeStatus(CsmSysExResult result, uint8_t cmd) const {
@@ -95,7 +77,7 @@ CsmSysExReceiver::Action CsmSysExReceiver::Handle(uint8_t source, uint8_t cmd, c
         return Action::Reply;
     };
 
-    if (!IsChecksumValid(cmd, payload, len)) {
+    if (!VendorSysEx::IsChecksumValid(cmd, payload, len)) {
         if (cmd == kCmdData) {
             abortTransfer();
         }

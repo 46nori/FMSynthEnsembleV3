@@ -64,9 +64,7 @@ bool CollectSmfFile(void* context, const char* path) {
     }
     // pathはSDボリューム上のフルパス。20桁の画面に収まらずLcdMenuの横スクロールが
     // 常に必要になるため、ディレクトリ部分を除いたファイル名だけを表示する。
-    const char* slash = std::strrchr(path, '/');
-    const char* name = (slash != nullptr) ? slash + 1 : path;
-    std::snprintf(ctx->names[ctx->count], kSmfNameLen + 1, "%s", name);
+    std::snprintf(ctx->names[ctx->count], kSmfNameLen + 1, "%s", Platform::FileNameOf(path));
     ++ctx->count;
     return true;
 }

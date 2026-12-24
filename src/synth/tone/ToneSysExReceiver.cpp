@@ -8,6 +8,8 @@
 
 #include <algorithm>
 
+#include "VendorSysEx.h"
+
 namespace {
 
 constexpr uint8_t kFormatVersion = 1;
@@ -18,41 +20,21 @@ constexpr uint16_t kEraseLength = 1;
 constexpr uint16_t kQueryLength = 1;
 constexpr uint16_t kDataHeader  = 2;  // ブロック番号
 
-/** @brief cmd から sum までの合計の下位 7bit が 0 か */
-bool IsChecksumValid(uint8_t cmd, const uint8_t* payload, uint16_t len) {
-    uint32_t sum = cmd;
-    for (uint16_t i = 0; i < len; ++i) {
-        sum += payload[i];
-    }
-    return len > 0 && (sum & 0x7f) == 0;
-}
-
 }  // namespace
 
 std::array<uint8_t, kToneStatusMessageLength> EncodeToneStatus(const ToneSysExStatus& status) {
-    std::array<uint8_t, kToneStatusMessageLength> m{
-        0xf0, 0x7d, 0x46, 0x4d, kToneCmdStatus, static_cast<uint8_t>(status.result), status.command};
-    int        pos    = 7;
-    const auto putU14 = [&](uint16_t v) {
-        m[pos++] = (v >> 7) & 0x7f;
-        m[pos++] = v & 0x7f;
-    };
-    putU14(status.next_block);
-    m[pos++] = static_cast<uint8_t>(status.source);
-    putU14(status.tones);
-    putU14(status.max_tones);
-    putU14(status.banks);
-    putU14(status.max_banks);
-    putU14(status.skipped_banks);
-    putU14(status.skipped_tones);
-
-    uint32_t sum = 0;
-    for (int i = 4; i < pos; ++i) {
-        sum += m[i];
-    }
-    m[pos++] = (0x80 - (sum & 0x7f)) & 0x7f;
-    m[pos]   = 0xf7;
-    return m;
+    VendorSysEx::Writer<kToneStatusMessageLength> writer(kToneCmdStatus);
+    writer.PutU7(static_cast<uint8_t>(status.result));
+    writer.PutU7(status.command);
+    writer.PutU14(status.next_block);
+    writer.PutU7(static_cast<uint8_t>(status.source));
+    writer.PutU14(status.tones);
+    writer.PutU14(status.max_tones);
+    writer.PutU14(status.banks);
+    writer.PutU14(status.max_banks);
+    writer.PutU14(status.skipped_banks);
+    writer.PutU14(status.skipped_tones);
+    return writer.Finish();
 }
 
 ToneSysExStatus ToneSysExReceiver::makeStatus(ToneSysExResult result, uint8_t cmd,
@@ -96,7 +78,7 @@ bool ToneSysExReceiver::Handle(uint8_t cmd, const uint8_t* payload, uint16_t len
         return true;
     };
 
-    if (!IsChecksumValid(cmd, payload, len)) {
+    if (!VendorSysEx::IsChecksumValid(cmd, payload, len)) {
         if (cmd == kToneCmdData) {
             Abort();
         }
@@ -129,11 +111,12 @@ bool ToneSysExReceiver::Handle(uint8_t cmd, const uint8_t* payload, uint16_t len
 }
 
 ToneSysExResult ToneSysExReceiver::handleBegin(const uint8_t* payload, uint16_t len) {
-    if (len != kBeginLength) {
-        return ToneSysExResult::OutOfRange;
-    }
+    // 版が違うと長さも違う可能性があるので、先に版を調べる
     if (payload[0] != kFormatVersion) {
         return ToneSysExResult::BadVersion;
+    }
+    if (len != kBeginLength) {
+        return ToneSysExResult::OutOfRange;
     }
     const uint32_t size = (static_cast<uint32_t>(payload[1]) << 14) |
                           (static_cast<uint32_t>(payload[2]) << 7) | payload[3];

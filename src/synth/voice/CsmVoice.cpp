@@ -4,8 +4,10 @@
 // This code is licensed under the MIT License.
 // See LICENSE file for details.
 //
+#include <algorithm>
 #include <cstdio>
 #include "CsmVoice.h"
+#include "VoiceLimits.h"
 #include "config.h"
 #include "isr.h"
 #include "csm_ipc.h"
@@ -28,7 +30,7 @@ CsmVoice::CsmVoice(std::array<OpnBase*, 4>& modules, int id)
     // CSM対応 (has_csm()) の物理Dockを先頭から順にスキャンし、dock_indicesに記録する。
     // 中間Dockが欠けた構成 (例: Dock0=null, Dock1=null, Dock2=valid) にも対応。
     // has_csm()==falseのモジュール (YMF288等) はここで除外する。MidiFactoryのCH3(ch2)予約判定
-    // (has_csm() && csm_reserved_modules < kCsmReservedModules) と同じ条件・同じdock順で
+    // (has_csm() && csm_reserved_modules_ < VoiceLimits::kCsmReservedModules) と同じ条件・同じdock順で
     // 選ばないと、CSM未予約のch2 (NoteVoice化済み) をCsmVoiceが上書きしてしまう。
     for (int i = 0; i < static_cast<int>(modules.size()); ++i) {
         if (modules[i] != nullptr && modules[i]->has_csm()) {
@@ -158,16 +160,13 @@ void CsmVoice::SetPan(uint8_t lr) {
 }
 
 void CsmVoice::Init() {
-    static_assert(CSM_N_MAX >= 1 && CSM_N_MAX <= 16, "CSM_N_MAX must be in range 1..16.");
-
     // CSM対応モジュールが1台も無い場合は初期化をスキップする
     if (num_modules == 0) {
         return;
     }
 
-    // CSM_N_MAXから予約モジュール数を算出し、実装済み数 (コンストラクタで確定) を上限とする
-    const int required = (CSM_N_MAX - 1) / 4 + 1;
-    num_modules = (required < num_modules) ? required : num_modules;
+    // 予約モジュール数にそろえる。実装済み数 (コンストラクタで確定) を上限とする
+    num_modules = std::min(num_modules, VoiceLimits::kCsmReservedModules);
 
     // 使用するFM音源モジュールのCH3を初期化 (使用するモジュールのみ)
     for (int d = 0; d < num_modules; d++) {
@@ -214,13 +213,6 @@ void CsmVoice::Start(const CsmPhrase& phrase, int note, int32_t program, int vol
     setupPhrase();
     running = true;
     update();
-}
-
-bool CsmVoice::IsFrameOver() {
-    if (modTB < 0 || modules[modTB] == nullptr) {
-        return false;
-    }
-    return modules[modTB]->read_status() & 0x02;
 }
 
 void CsmVoice::Stop() {

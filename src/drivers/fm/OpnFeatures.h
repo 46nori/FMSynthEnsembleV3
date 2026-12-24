@@ -33,7 +33,7 @@ enum RtmInst : int {
 /**
  * @brief リズム音源フィーチャ
  * @details rhythm() が nullptr でないモジュールのみリズム操作可能。
-  */
+ */
 class IRhythm {
 public:
     virtual ~IRhythm() = default;
@@ -66,6 +66,9 @@ public:
      * @param [in] lr  : 0xc0=Both, 0x80=L, 0x40=R
      */
     virtual void rtm_set_inst_level(int rtm, uint8_t tl, uint8_t lr = 0xc0) = 0;
+
+    /** @brief 全体音量と全打楽器のレベルを 0（消音）にする */
+    virtual void Reset() = 0;
 };
 
 /**

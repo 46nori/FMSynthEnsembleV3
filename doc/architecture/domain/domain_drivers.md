@@ -43,6 +43,7 @@ classDiagram
         +rtm_damp_key(rtm)
         +rtm_set_total_level(tl)
         +rtm_set_inst_level(rtm, tl, lr)
+        +Reset()
     }
 
     class IIoPort {

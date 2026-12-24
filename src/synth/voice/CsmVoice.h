@@ -69,9 +69,9 @@ public:
     int GetModuleId() override;
 
     /**
-     * @brief MIDI Program(音色)のセット
+     * @brief MIDI Program を記録する
      * @param no MIDI Bank/Program No.
-     * @details 現在のProgram値から更新された場合に限り、音色パラメータをセットする
+     * @details 発音するデータは NoteOn() / TryRetrigger() の引数で選ぶ
      */
     void SetProgram(int32_t no) override;
 
@@ -79,7 +79,7 @@ public:
      * @brief MIDI Volumeのセット
      * @param vol        MIDI Volume (0-127)
      * @param trem_atten 未使用（CSM はトレモロ非対応）
-     * @details 現在のVolume値から更新された場合に限り、音量をセットする
+     * @details 値を記録するだけで、発音中の音量は変えない。負の値は無視する
      */
     void SetVolume(int vol, int16_t trem_atten) override;
 
@@ -158,13 +158,6 @@ public:
      * @param phrase 再生データ。再生が終わるまで参照する
      */
     void Start(const CsmPhrase& phrase, int note, int32_t program, int volume, uint8_t lr);
-
-    /** 
-     * @brief フレームオーバーの検出
-     * @return true:フレームオーバー
-     * @details Timer Bのオーバーフローをチェックする
-     */
-    bool IsFrameOver();
 
     /**
      * @brief 全てのTimer A/BとCH3の発音を停止

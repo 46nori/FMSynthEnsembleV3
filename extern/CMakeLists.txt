@@ -11,7 +11,7 @@ if(BUILD_SD_CARD)
 endif()
 
 # LcdMenu (Arduinoライブラリ、CMakeLists.txtを持たないため自前でadd_libraryする)
-# doc/design_lcd_menu.md 3章・3.1節参照
+# design_display_menu.md 参照
 if(BUILD_I2C_DISPLAY)
     add_library(lcdmenu STATIC
         LcdMenu/src/LcdMenu.cpp

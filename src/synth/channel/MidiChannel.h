@@ -31,7 +31,7 @@ protected:
     ChannelEffects effect;
 
     // CC parameters
-    bool hold1;  // CC#64 Hold1 (dumper pedal)
+    bool hold1;  // CC#64 Hold1 (damper pedal)
     enum class DataEntryAddr : uint8_t {
         None = 0,
         Rpn  = 1,
@@ -81,14 +81,8 @@ public:
     virtual void Reset();
 
     /**
-     * @brief MIDI Channel No.を返す
-     * @return MIDI Channel No.
-     */
-    int GetNumber();
-
-    /**
      * @brief Voiceの出力先(L/R/LR)をセット
-     * @return MIDI Channel No.
+     * @param lr Output の値
      */
     void SetOutputLR(uint8_t lr);
 
@@ -113,8 +107,8 @@ public:
     virtual void SetProgram(uint8_t no);
 
     /**
-     * @brief MIDI Program No.を返す
-     * @return MIDI Program No.
+     * @brief 選択中のBank/Program No.を返す
+     * @return SetProgram()と同じ形式のbk_program
      */
     virtual uint32_t GetProgram();
 

@@ -38,7 +38,7 @@ public:
 };
 
 /**
- * @brief USB MIDI から受信したバイト列を組み立て、イベント/SysEx を確定させる
+ * @brief MIDI のバイト列（USB MIDI の受信と SMF の再生）を組み立て、イベント/SysEx を確定させる
  * @details runningStatus 管理・SysEx バッファリング・暗黙終了を扱うステートマシン。
  *          pico-sdk / FreeRTOS に依存しない（AGENTS.md の midi/ レイヤ制約）。
  */
@@ -46,7 +46,7 @@ class MidiStreamAssembler {
 public:
     explicit MidiStreamAssembler(IMidiStreamSink& sink) : sink_(sink) {}
 
-    /** @brief USB から受信した 1 バイトを処理する */
+    /** @brief 1 バイトを処理する */
     void PushByte(uint8_t value);
 
 private:

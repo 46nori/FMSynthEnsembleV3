@@ -4,6 +4,7 @@
 // This code is licensed under the MIT License.
 // See LICENSE file for details.
 //
+#include <array>
 #include <cstdint>
 #include <cstdio>
 #include <cstdlib>
@@ -29,35 +30,21 @@ static constexpr uint8_t opn_attenuation[128] = {
     1,   1,  1,  1,  1,  1,  1,  1,  1,  1,  0,  0,  0,  0,  0,  0};
 
 /**
- * @brief PB・coarse tune・ビブラートを合成してピッチを設定する
- * @details PitchBend を指定しない場合は fx.pbv=0 とする。
- *  以下の理由で key == -1 のチェックは不要
- *  - NoteOn()/TryRetrigger() では key セット後に ApplyPitch(effect, vib_cents) を呼んでから KeyOn する。
- *  - NoteChannel からは、発音中の Voice に対して ApplyPitch が呼ばれる。
+ * @brief ピッチ計算用の F-Number 表
+ * @details OpnBase::fm_pitch_table（C〜B）の前後に、pbs <= PBS_MARGIN のときに参照する半音を足したもの
  */
 static constexpr int PBS_MARGIN = 2;
-static constexpr uint16_t fnum[12 + PBS_MARGIN * 2] = {
-    // pbs <= 2の場合の参照用
-    0x0226,  // A# (-2)
-    0x0247,  // B  (-1)
-    // 通常使用する1オクターブ分のF-Number
-    // OpnBase.hのfm_pitch_table[]と同じ
-    0x0269,  // C
-    0x028e,  // C#
-    0x02b4,  // D
-    0x02de,  // D#
-    0x0309,  // E
-    0x0338,  // F
-    0x0369,  // F#
-    0x039c,  // G
-    0x03d3,  // G#
-    0x040e,  // A
-    0x044b,  // A#
-    0x048d,  // B
-    // pbs <= 2の場合の参照用
-    0x04d3,  // C  (+1)
-    0x051c,  // C# (+2)
-};
+static constexpr std::array<uint16_t, 12 + PBS_MARGIN * 2> fnum = [] {
+    std::array<uint16_t, 12 + PBS_MARGIN * 2> table{};
+    table[0] = 0x0226;  // A# (-2)
+    table[1] = 0x0247;  // B  (-1)
+    for (int i = 0; i < 12; ++i) {
+        table[PBS_MARGIN + i] = OpnBase::fm_pitch_table[i];
+    }
+    table[PBS_MARGIN + 12] = 0x04d3;  // C  (+1)
+    table[PBS_MARGIN + 13] = 0x051c;  // C# (+2)
+    return table;
+}();
 
 /** @brief ビブラート偏差（セント）を F-Number 偏差に変換。
  *  PB と同じ fnum[] テーブル・索引 k を使い、100 cents = 1 半音の線形近似で求める */
@@ -200,6 +187,8 @@ bool NoteVoice::TryRetrigger(int note, int32_t bk_program, int volume, ChannelEf
     return true;
 }
 
+// 呼び出し元は key をセットしてから呼ぶ（NoteOn() / TryRetrigger()）か、発音中の Voice に対して呼ぶ
+// （NoteChannel）ので、key == -1 は調べない
 void NoteVoice::ApplyPitch(const ChannelEffects& fx, int16_t vib_cents, bool allow_vib_dedup) {
     if (allow_vib_dedup && vib_cents == last_fm_vib_cents_) {
         return;
