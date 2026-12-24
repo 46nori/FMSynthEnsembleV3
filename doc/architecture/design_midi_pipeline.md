@@ -49,7 +49,7 @@ MIDI メッセージを受信してから Core1 の `MidiProcessor` に渡すま
 | 未対応 Channel Voice | Aftertouch、CC#74 等 | Drop | なし |
 | Channel Mode | CC#120, #121, #123 | パース → Forward | `gMidiQueue`（`timestamp_us` 付与） |
 | SysEx 標準リセット | GM_SYSTEM_ON / XG_RESET / GS_RESET | `MidiControlEvent::Reset` に変換 | `gMidiControlQueue` |
-| SysEx 独自拡張 | `F0 7D 46 4D <cmd>…F7` | USB: CSM ユーザーバンクの登録・消去、SMF: Drop | なし |
+| SysEx 独自拡張 | `F0 7D 46 4D <cmd>…F7` | USB: CSM ユーザーバンクの登録・消去と音色セットの読み込み、SMF: Drop | なし |
 | SysEx その他 | 上記以外 | Drop | なし |
 | System Reset | 0xFF | `MidiControlEvent::Reset` に変換 | `gMidiControlQueue` |
 | System Realtime | 0xF8–0xFE | Drop | なし |
@@ -196,7 +196,7 @@ public:
 
 UsbMidiTask（`src/app/usb_midi_task.cpp`）は `tud_midi_n_stream_read` で最大 32 バイトのチャンクを一度に読み出し、バイトストリームを 1 バイトずつ `MidiStreamAssembler::PushByte()`（`src/midi/MidiStreamAssembler.h/.cpp`）でアセンブルする。これにより Running Status、SysEx の途中分割受信、長い SysEx（最大 256 バイト）を正しく処理できる。
 
-`MidiStreamAssembler` は pico-sdk / FreeRTOS に依存しない（AGENTS.md の `midi/` レイヤ制約）。確定したイベント/SysEx は `IMidiStreamSink` インターフェース経由で通知し、IPC キュー送信・CSM ユーザーバンクへの書き込み・タイムスタンプ付与など副作用を伴う処理は、app 層の実装側に閉じる。演奏イベントとリセットの送信は USB と SMF で同じなので、共通の基底クラス `MidiIpcStreamSink` に置く。独自拡張 SysEx の扱いだけが異なる。
+`MidiStreamAssembler` は pico-sdk / FreeRTOS に依存しない（AGENTS.md の `midi/` レイヤ制約）。確定したイベント/SysEx は `IMidiStreamSink` インターフェース経由で通知し、IPC キュー送信・CSM ユーザーバンクや音色バンクへの書き込み・タイムスタンプ付与など副作用を伴う処理は、app 層の実装側に閉じる。演奏イベントとリセットの送信は USB と SMF で同じなので、共通の基底クラス `MidiIpcStreamSink` に置く。独自拡張 SysEx の扱いだけが異なる。
 
 `PushByte()` のバイト処理規則:
 
@@ -222,7 +222,7 @@ flowchart TD
 
     H["SysEx 完成"] --> I{"MidiSysEx::Classify"}
     I -- ProfileReset --> J["sink.OnProfileReset →<br>MidiControlEvent::Reset →<br>gMidiControlQueue"]
-    I -- Vendor --> L["sink.OnVendorSysEx →<br>CSM ユーザーバンク"]
+    I -- Vendor --> L["sink.OnVendorSysEx →<br>CSM ユーザーバンク / 音色セット"]
     I -- Drop --> G
 
     R["System Reset (0xFF)"] --> J
@@ -272,7 +272,9 @@ F0 7D 46 4D <cmd> <payload...> F7
 処理規則:
 
 - `midi/` はヘッダと終端だけを確かめ、`cmd` とその後のバイト列（`F7` を除く）を `sink.OnVendorSysEx()` に渡す。`cmd` の意味は解釈しない
-- USB から受けたものは CSM ユーザーバンクの登録・消去として処理する。メッセージは [spec_csm_sysex.md](../synth/spec_csm_sysex.md)、受信後の処理は [design_csm_user_bank.md](../synth/design_csm_user_bank.md)
+- USB から受けたものは、`cmd` に応じて次のどちらかで処理する
+  - CSM ユーザーバンクの登録・消去。メッセージは [spec_csm_sysex.md](../synth/spec_csm_sysex.md)、受信後の処理は [design_csm_user_bank.md](../synth/design_csm_user_bank.md)
+  - 音色セットの読み込み。メッセージは [spec_tone_sysex.md](../synth/spec_tone_sysex.md)、受信後の処理は [design_tone_bank.md](../synth/design_tone_bank.md#4-sysex-による読み込み)
 - SMF から受けたものは無視する
 - 最大長制限あり（256 バイト、`kMaxSysExLength`）
 - F7 欠落などの異常フレームは破棄

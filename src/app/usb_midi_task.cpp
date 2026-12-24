@@ -5,6 +5,7 @@
 // See LICENSE file for details.
 //
 #include "usb_midi_task.h"
+#include <algorithm>
 #include <array>
 #include <cstddef>
 #include <cstdint>
@@ -15,6 +16,7 @@
 #include "config.h"
 #include "debugger.h"
 #include "MidiStreamAssembler.h"
+#include "tone_bank_service.h"
 
 #if ENABLE_CSM
 #include "csm_bank_service.h"
@@ -23,57 +25,69 @@
 namespace {
 
 #if ENABLE_CSM
+constexpr size_t kMaxStatusLength = std::max<size_t>(kCsmStatusMessageLength, kToneStatusMessageLength);
+#else
+constexpr size_t kMaxStatusLength = kToneStatusMessageLength;
+#endif
+
 /**
- * @brief CSM_STATUS を USB MIDI でホストへ送る
+ * @brief CSM_STATUS と TONE_STATUS を USB MIDI でホストへ送る
  * @details 送信バッファに入りきらなかった残りは Pump() で続きを送る。
  *          送り終わる前に次の結果が来たら、新しいほうを捨てる（受信処理を待たせない）。
  */
-class CsmStatusSender {
+class StatusSender {
 public:
-    void Send(const CsmSysExStatus& status) {
+    template <size_t N>
+    void Send(const std::array<uint8_t, N>& message) {
+        static_assert(N <= kMaxStatusLength);
         Pump();
-        if (pos_ < message_.size()) {
+        if (pos_ < length_) {
             return;
         }
-        message_ = EncodeCsmStatus(status);
-        pos_     = 0;
+        std::copy(message.begin(), message.end(), message_.begin());
+        length_ = N;
+        pos_    = 0;
         Pump();
     }
 
     void Pump() {
-        if (pos_ >= message_.size()) {
+        if (pos_ >= length_) {
             return;
         }
         if (!tud_mounted()) {
-            pos_ = message_.size();  // 切断で途中までの送信が失われるので、続きは送らない
+            pos_ = length_;  // 切断で途中までの送信が失われるので、続きは送らない
             return;
         }
-        pos_ += tud_midi_n_stream_write(0, 0, &message_[pos_], message_.size() - pos_);
+        pos_ += tud_midi_n_stream_write(0, 0, &message_[pos_], length_ - pos_);
     }
 
 private:
-    std::array<uint8_t, kCsmStatusMessageLength> message_{};
-    size_t                                       pos_ = kCsmStatusMessageLength;
+    std::array<uint8_t, kMaxStatusLength> message_{};
+    size_t                                length_ = 0;
+    size_t                                pos_    = 0;
 };
 
-/** @brief USB MIDI 用の sink。独自拡張 SysEx で CSM ユーザーバンクを操作する */
+/** @brief USB MIDI 用の sink。独自拡張 SysEx で CSM ユーザーバンクと音色セットを操作する */
 class UsbMidiStreamSink : public MidiIpcStreamSink {
 public:
     void OnVendorSysEx(uint8_t cmd, const uint8_t* payload, uint16_t len) override {
-        CsmSysExStatus status{};
-        if (CsmBankHandleSysEx(CsmBankSource::UsbMidi, cmd, payload, len, status)) {
-            sender_.Send(status);
+        ToneSysExStatus tone_status{};
+        if (ToneBankHandleSysEx(cmd, payload, len, tone_status)) {
+            sender_.Send(EncodeToneStatus(tone_status));
         }
+#if ENABLE_CSM
+        CsmSysExStatus csm_status{};
+        if (CsmBankHandleSysEx(CsmBankSource::UsbMidi, cmd, payload, len, csm_status)) {
+            sender_.Send(EncodeCsmStatus(csm_status));
+        }
+#endif
     }
 
     void Pump() { sender_.Pump(); }
 
 private:
-    CsmStatusSender sender_;
+    StatusSender sender_;
 };
-#else
-using UsbMidiStreamSink = MidiIpcStreamSink;
-#endif
 
 }  // namespace
 
@@ -90,9 +104,7 @@ void UsbMidiTask(void* /*param*/) {
 #else
         tud_task();
 #endif
-#if ENABLE_CSM
         sink.Pump();
-#endif
         if (!Debugger::gMidiMode) {
             vTaskDelay(pdMS_TO_TICKS(1));
             continue;

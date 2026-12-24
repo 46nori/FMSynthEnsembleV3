@@ -33,7 +33,7 @@
 |                 | 123       |  ×  |   ◯  |オールノートオフ|
 |                 | 上記以外   |  ×  |   ×  ||
 |プログラムチェンジ  |設定可能範囲 |  ×  |0-127 |MIDI ch 1–9, 11–16: 音色番号 0–127。次回 Note On から反映（→ [バンクセレクト](#バンクセレクトcc0--cc32)）。MIDI ch 10: 音響上無効|
-|システム・エクスクルーシブ|      |  ◯  |   ◯  |GM System On / XG Reset / GS Reset → シンセ全体を初期状態にリセット（登録した CSM データは残る）。ベンダー SysEx（F0 7D …）は CSM データの登録・消去に使う（→ [spec_csm_sysex.md](synth/spec_csm_sysex.md)）。送信するのはその結果だけ|
+|システム・エクスクルーシブ|      |  ◯  |   ◯  |GM System On / XG Reset / GS Reset → シンセ全体を初期状態にリセット（登録した CSM データは残る）。ベンダー SysEx（F0 7D …）は CSM データの登録・消去（→ [spec_csm_sysex.md](synth/spec_csm_sysex.md)）と FM 音色セットの読み込み（→ [spec_tone_sysex.md](synth/spec_tone_sysex.md)）に使う。送信するのはその結果だけ|
 |コモン            |ソング・ポジション   |  ×  |   ×  ||
 |                 |ソング・セレクト     |  ×  |   ×  ||
 |                 |チューン            |  ×  |   ×  ||
@@ -65,18 +65,18 @@ CC#0 (MSB) → CC#32 (LSB) → Program Change → Note On
 
 #### バンクの割り当て
 
-メロディの FM 音色は、内蔵の GM Level 1 相当の 128 音色と、SD カードの WOPN ファイルから読み込んだバンクである（[design_tone_bank.md](synth/design_tone_bank.md)）。受信したバンクはそのまま適用し、次の表で発音する音色を決める。Program Change は **常に受け付ける**。
+メロディの FM 音色は、内蔵の GM Level 1 相当の 128 音色と、SD カードの WOPN ファイルか SysEx で読み込んだバンクである（[design_tone_bank.md](synth/design_tone_bank.md)）。受信したバンクはそのまま適用し、次の表で発音する音色を決める。Program Change は **常に受け付ける**。
 
 | 受信バンク (MSB:LSB) | 発音 |
 |----------------------|------|
-| **0:0** | 内蔵の GM 音色。選んだ WOPN に 0:0 があれば、定義された音色を置き換える |
+| **0:0** | 内蔵の GM 音色。読み込んだ WOPN に 0:0 があれば、定義された音色を置き換える |
 | **125:0** | CSM 対応時は CSM モードへ切替。内蔵の音素片を Note 番号で選ぶ。PC は音響に影響しない |
 | **125:1–125:127** | CSM 対応時は CSM モードへ切替。SysEx で登録したフレーズを PC と Note 番号で選ぶ。未登録なら無音。相対モードで登録したフレーズは Note 番号で音程も変わる（[design_csm_user_bank.md](synth/design_csm_user_bank.md)） |
 | 上記以外 | 読み込んだバンクの音色。未定義なら、同じ MSB の LSB 0、0:0 の順に代わりを使う。MSB 64（XG SFX）は、WOPN を読み込んだ場合は代わりを使わず無音 |
 
 CSM バンク（MSB=125。`CSM_BANK_MSB`）を選ぶとメロディチャンネルは **CSM モード** になる（CSM 対応時）。他のバンクに戻すと通常のメロディ発音に戻る。
 
-WOPN を読み込んでいなければ（Built-in を選んでいる場合。電源投入時はこの状態）、XG/GS などの非 GM バンクも **内蔵音色の同じ番号** で鳴る。
+WOPN を読み込んでいなければ（内蔵の音色を使っている場合。電源投入時はこの状態）、XG/GS などの非 GM バンクも **内蔵音色の同じ番号** で鳴る。
 
 ### RPN / NRPN（Data Entry MSB = CC#6）
 

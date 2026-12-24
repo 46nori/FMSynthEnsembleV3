@@ -50,7 +50,6 @@ struct Status {
     uint16_t tempo_scale_percent = kTempoScaleDefaultPercent;  ///< 再生中の曲のテンポ倍率（%）
     uint16_t default_tempo_scale_percent = kTempoScaleDefaultPercent;  ///< 曲開始時に読み込む倍率（%）
     uint16_t track_serial = 0;         ///< 曲を開始するたびに進む通し番号（倍率の読み込み検知用）
-    uint16_t tone_set = 0;             ///< 使用中の音色セット。0は内蔵、1以上はtoneフォルダ内の位置
 };
 
 /**

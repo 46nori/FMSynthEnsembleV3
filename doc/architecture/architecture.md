@@ -95,7 +95,8 @@ FMSynthEnsembleV3/
 | `midi_ipc_stream_sink.h` | 組み立てた MIDI イベントを Core 間キューへ送る sink（USB 受信と SMF 再生で共用） |
 | `csm_ipc.h/cpp` | CSM フレーム処理用イベントキュー |
 | `csm_bank_service.h/cpp` | CSM ユーザーバンクの登録・消去の窓口（排他と待ち合わせ） |
-| `tone_bank_loader.h/cpp` | 音色セットの切り替えと、SD カードの WOPN ファイルの読み込み |
+| `tone_bank_loader.h/cpp` | 音色セットの切り替えと、SD カードの WOPN ファイルの読み込み（`BUILD_SD_CARD=ON`時） |
+| `tone_bank_service.h/cpp` | 使用中の音色セットの管理、書き込みの排他、音色の SysEx の窓口 |
 | `*_task.h/cpp` | 各 FreeRTOS タスクの実装 |
 | `debugger.h/cpp` | デバッグ用モジュール、対話型デバッガの提供 |
 | `ui/`（`BUILD_I2C_DISPLAY=ON`時） | LcdMenu の画面定義・入力アダプタ。詳細は [design_display_menu.md](../display/design_display_menu.md) |
@@ -145,6 +146,7 @@ synth/
 ├── MidiPanelController.h/cpp  MIDI Panel ドライバ API の仲介（IMidiPanelDriver）
 ├── MidiProcessor.h/cpp        MIDI メッセージの受信・ディスパッチ
 ├── tone/ToneBank.h/cpp        Bank / Program から FM 音色を選ぶ
+├── tone/ToneSysExReceiver.h/cpp  音色の SysEx の解釈
 ├── VoiceLimits.h              Voice 数の静的上限（最大 4 モジュール × 6ch + CSM 1）
 ├── channel/                   MIDI チャンネルの抽象化 (Note/Rhythm)
 │   ├── MidiChannel            チャンネル基底クラス

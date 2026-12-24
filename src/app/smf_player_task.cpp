@@ -390,13 +390,19 @@ public:
         if (playing) {
             const uint64_t now = time_us_64();
             remaining_us = scheduled_time_us_ > now ? scheduled_time_us_ - now : 0;
-            SendAllNotesOff();
         }
-        const bool selected = SelectToneSet(position, tone_set_);
+        bool stop_notes = playing;
+        const bool selected = SelectToneSet(
+            position,
+            [](void* arg) {
+                if (*static_cast<bool*>(arg)) {
+                    SendAllNotesOff();
+                }
+            },
+            &stop_notes);
         if (playing) {
             scheduled_time_us_ = time_us_64() + remaining_us;
         }
-        PublishStatus();
 #if !BUILD_I2C_DISPLAY
         (void)selected;
 #else
@@ -412,7 +418,7 @@ public:
 #endif
     }
 
-    void HandleToneList() { PrintToneSets(tone_set_); }
+    void HandleToneList() { PrintToneSets(); }
 
     // メインループのulTaskNotifyTake()に渡す待ちtick数
     TickType_t WaitTicks() const {
@@ -549,7 +555,6 @@ private:
         status.tempo_scale_percent = tempo_scale_percent_;
         status.default_tempo_scale_percent = default_tempo_scale_percent_;
         status.track_serial = track_serial_;
-        status.tone_set = tone_set_;
         taskENTER_CRITICAL();
         gStatus = status;
         taskEXIT_CRITICAL();
@@ -849,7 +854,6 @@ private:
     uint16_t tempo_scale_percent_ = SmfPlayer::kTempoScaleDefaultPercent;
     uint16_t default_tempo_scale_percent_ = SmfPlayer::kTempoScaleDefaultPercent;  // 曲開始時に読み込む倍率
     uint16_t track_serial_ = 0;
-    uint16_t tone_set_ = 0;  // 使用中の音色セット。電源投入時は内蔵の音色
     uint64_t scheduled_time_us_ = 0;
     uint64_t paused_remaining_us_ = 0;
 

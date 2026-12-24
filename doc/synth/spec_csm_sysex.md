@@ -11,7 +11,7 @@ F0 7D 46 4D <cmd> <payload...> <sum> F7
 ```
 
 - `46 4D`（"FM"）は、`7D` を使う他の機器と区別するための識別子である
-- 表にない `cmd` は無視する
+- 表にない `cmd` は無視する。`0x20`–`0x24` は、同じ共通形式を使う音色の SysEx である（[spec_tone_sysex.md](spec_tone_sysex.md)）
 - `sum` は、`cmd` から `sum` までの合計の下位 7bit が 0 になる値とする
 - 表中の u14 は 0–16383 の値で、上位 7bit、下位 7bit の順に 2 バイトで表す
 - メッセージ長は 256 バイト以下（`MidiStreamAssembler` の `kMaxSysExLength`）
@@ -148,7 +148,7 @@ payload はない。全長 7 バイト。
 
 - 送るのは、CSM_BEGIN・CSM_ERASE・CSM_QUERY の処理後、登録の完了時、エラーの発生時である。正常な CSM_DATA には 1 つずつ応答しない
 - CSM_DATA でチェックサムが合わない場合は転送を破棄する。他のコマンドでは、そのメッセージだけを無視する
-- ホストが受信していないなどで 前の CSM_STATUS を送り終えていなければ、新しい CSM_STATUS を捨てる。受信処理は待たせない
+- ホストが受信していないなどで 前の応答（TONE_STATUS を含む）を送り終えていなければ、新しい CSM_STATUS を捨てる。受信処理は待たせない
 
 ## 4. バイト列の例
 

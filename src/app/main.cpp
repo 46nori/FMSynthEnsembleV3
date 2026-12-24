@@ -28,6 +28,7 @@
 #include "midi_panel_task.h"
 #include "usb_midi_task.h"
 #include "debugger_task.h"
+#include "tone_bank_service.h"
 #include "sample_task.h"
 
 #if ENABLE_CSM
@@ -96,6 +97,10 @@ int main()
     // IPCの初期化
     if (!MidiIpcInitialize()) {
         std::printf("MIDI IPC initialization failed.\n");
+        while (1);
+    }
+    if (!ToneBankServiceInitialize()) {
+        std::printf("Tone bank initialization failed.\n");
         while (1);
     }
 #if ENABLE_CSM

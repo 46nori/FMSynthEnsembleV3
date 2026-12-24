@@ -18,7 +18,7 @@ A USB MIDI synthesizer using YAMAHA OPN-series FM sound chips.
   - [MIDI implementation chart](./doc/midi_implementation_chart.md)
   - **16 channels**, multi-timbral, per-channel ON/OFF
   - **Up to 24 simultaneous voices**
-  - Switchable tone sets loaded from WOPN files on the SD card (selected from the LCD menu)
+  - Switchable WOPN tone sets (selected on the LCD from the SD card, or sent by SysEx)
 - **SMF playback**
   - Play Standard MIDI Files directly from an SD card, no USB MIDI host required
   - Supports Format 0 / Format 1 (multiple tracks)

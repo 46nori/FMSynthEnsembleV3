@@ -1,18 +1,19 @@
 # FM 音色バンク設計仕様
 
-SD カード上の WOPN ファイルから FM 音色を読み込み、Bank Select と Program Change で選んで発音させるための設計をまとめる。内蔵の音色の差し替えと、バンクの追加を同じ仕組みで扱う。電源投入時は内蔵の音色を使い、読み込むファイル（音色セット）はメニューで選ぶ。
+WOPN 形式の FM 音色を SD カードのファイルか SysEx から読み込み、Bank Select と Program Change で選んで発音させるための設計をまとめる。内蔵の音色の差し替えと、バンクの追加を同じ仕組みで扱う。電源投入時は内蔵の音色を使う。SD カードのファイル（音色セット）はメニューで選び、SysEx はホストから送る。
 
-CSM のバンクは別の仕組みである（[design_csm_user_bank.md](design_csm_user_bank.md)）。方式を選んだ理由は [ADR 0011](../ADR/0011-fm-tone-bank.md)。
+SysEx のメッセージは [spec_tone_sysex.md](spec_tone_sysex.md)。CSM のバンクは別の仕組みである（[design_csm_user_bank.md](design_csm_user_bank.md)）。方式を選んだ理由は [ADR 0011](../ADR/0011-fm-tone-bank.md) と [ADR 0012](../ADR/0012-tone-sysex-wopn-stream.md)。
 
 ## 目次
 
 1. [責務の分担](#1-責務の分担)
 2. [アドレスと検索順序](#2-アドレスと検索順序)
 3. [音色セットの選択と読み込み](#3-音色セットの選択と読み込み)
-4. [発音](#4-発音)
-5. [並行性](#5-並行性)
-6. [設定値](#6-設定値)
-7. [既知の制約](#7-既知の制約)
+4. [SysEx による読み込み](#4-sysex-による読み込み)
+5. [発音](#5-発音)
+6. [並行性](#6-並行性)
+7. [設定値](#7-設定値)
+8. [既知の制約](#8-既知の制約)
 
 ---
 
@@ -23,12 +24,14 @@ FM 音色の中身の解釈は `drivers/fm`、MIDI のアドレスによる選�
 | 層 | 知っていること | 持つもの |
 |---|---|---|
 | `drivers/fm/tone/` | FM 音色の意味 | 音色の型 `FmTone`、内蔵の音色、WOPN の解釈（`WopnReader`）、レジスタへの書き込み |
-| `synth/` | MIDI のアドレス | `ToneBank`（アドレスと音色の対応、検索順序、上限の管理） |
-| `app/`、`platform/` | ファイル | SD カードから読み、`ToneBank` に渡す |
+| `synth/` | MIDI のアドレス | `ToneBank`（アドレスと音色の対応、検索順序、上限の管理）、`ToneSysExReceiver`（SysEx の解釈と転送の状態） |
+| `app/`、`platform/` | ファイルと送り元 | SD カードから読んで `ToneBank` に渡す。使用中の音色セットの管理、書き込みの排他、SysEx の応答の送信 |
 
 ```mermaid
 flowchart LR
     SD["SmfPlayerTask<br/>（app）"] -- "WOPN のバイト列" --> TB["ToneBank<br/>（synth）"]
+    USB["UsbMidiTask<br/>（app）"] -- "SysEx の payload" --> RX["ToneSysExReceiver<br/>（synth）"]
+    RX -- "WOPN のバイト列" --> TB
     TB -- "バイト列" --> WR["WopnReader<br/>（drivers/fm）"]
     WR -- "バンク番号・音色番号・FmTone" --> TB
     NV["NoteVoice<br/>（synth）"] -- "MSB・LSB・Program" --> TB
@@ -63,7 +66,7 @@ MSB 64（XG SFX）は Program の意味が GM と異なるので、3 と 4 を�
 
 ## 3. 音色セットの選択と読み込み
 
-音色セットは、内蔵の音色（Built-in）と、SD カードの `tone` フォルダ直下にある `.wopn` ファイルである。
+使用中の音色セットは 1 つで、内蔵の音色（Built-in）、SD カードの `tone` フォルダ直下にある `.wopn` ファイル、SysEx で受け取った WOPN のどれかである。この章は内蔵とファイルの選択を扱い、SysEx は [4 章](#4-sysex-による読み込み)で扱う。
 
 | 項目 | 内容 |
 |---|---|
@@ -82,14 +85,14 @@ sequenceDiagram
     participant E as MidiEngineTask（Core1）
     participant T as ToneBank
 
-    opt SMF を再生中
-        S->>E: All Notes Off（gMidiQueue）
-    end
     opt 音色セットを読み込み済み
         S->>E: ToneBankUnload（gMidiControlQueue）
         E->>E: 全音を停止し、音色への参照を手放す
         E->>T: Unload()
         E-->>S: gToneBankUnloadSeq を進める
+    end
+    opt SMF を再生中
+        S->>E: All Notes Off（gMidiQueue）
     end
     S->>T: BeginLoad() / Feed() / EndLoad()
     S->>S: SMF の再生中なら、発火時刻をずらして再開
@@ -130,7 +133,56 @@ Built-in を選んでいる間と、次の場合は、何も登録せず、す�
 
 ---
 
-## 4. 発音
+## 4. SysEx による読み込み
+
+ホストから WOPN ファイルの内容を送ると、SD カードのファイルと同じ処理で読み込み、音色セットにする。メッセージは [spec_tone_sysex.md](spec_tone_sysex.md)。
+
+- 受け付けるのは USB MIDI だけである。SD カード上の SMF に含まれるメッセージは無視する
+- `BUILD_SD_CARD` が OFF のビルドでも、`ENABLE_CSM` が 0 でも使える
+- TONE_BEGIN を受け付けた時点で前の音色セットを捨てる（拒否した場合は残る）。読み込みが完了するまでと、失敗した後は内蔵の音色で鳴る
+- 読み込み済みの音色セットがあれば、TONE_BEGIN で発音が止まる。SMF の再生は止めない
+- 空の音色、上限、同じアドレスのバンク、音量の調整は、ファイルの読み込みと同じに扱う
+- 電源を切ると消える。MIDI のリセットでは消えない
+
+```mermaid
+sequenceDiagram
+    participant U as UsbMidiTask（Core0）
+    participant E as MidiEngineTask（Core1）
+    participant T as ToneBank
+
+    Note over U: TONE_BEGIN
+    opt 音色セットを読み込み済み
+        U->>E: ToneBankUnload（gMidiControlQueue）
+        E->>T: Unload()
+        E-->>U: gToneBankUnloadSeq を進める
+    end
+    U->>T: BeginLoad()
+    Note over U: TONE_DATA ごと
+    U->>T: Feed()
+    Note over U: 指定のバイト数を受信
+    U->>T: EndLoad()
+```
+
+`UsbMidiTask` は、取り下げの完了を待ってから後続のメッセージを処理する。読み込みの完了も後続の Note On より先なので、転送の直後の Note On は送った音色で鳴る。
+
+### 音色セットの切り替え
+
+使用中の音色セットは 1 つで、内蔵、SD カードのファイル、SysEx のどれかである。
+
+| 操作 | 結果 |
+|---|---|
+| SysEx を使用中にファイルを選ぶ | SysEx の音色を捨てて読み込む。失敗すると内蔵の音色になる |
+| SysEx を使用中に Built-in を選ぶ、または TONE_ERASE | 内蔵の音色に戻る |
+| 選んだファイルがなくなっている | 何も変えない |
+| ファイルを使用中に TONE_BEGIN | ファイルの音色を捨てて受信を始める |
+| 転送中に音色セットを選ぶ | 転送を破棄して、選んだ音色セットにする |
+| ファイルの読み込み中に TONE_BEGIN か TONE_ERASE | 使用中（result 10）として拒否する |
+
+SysEx の音色を使用中は、Tone Set 画面とデバッガの一覧のどの項目にも使用中の印を付けない。読み込みの開始と結果は LCD のステータス行に表示し、完了は `Tone: SysEx` とする。
+
+---
+
+## 5. 発音
 
 - チャンネルは、受信したバンクを 0:0 に置き換えずに保持する。バンクが適用されるのは CC#32 を受けた時点で、Program Change はバンクを変えない
 - `NoteVoice` は Note On のときに `ToneBank` で音色を引き、前回と違う場合だけレジスタに書く。読み込みの完了で引き当てる音色が変わった場合も、この比較で書き直される
@@ -141,11 +193,16 @@ Built-in を選んでいる間と、次の場合は、何も登録せず、す�
 
 ---
 
-## 5. 並行性
+## 6. 並行性
 
 | リソース | 書くタスク | 読むタスク |
 |---|---|---|
-| バンクの索引と音色の領域 | `SmfPlayerTask`（Core0）。公開していない間だけ | `MidiEngineTask`（Core1）。公開している間だけ |
+| バンクの索引と音色の領域 | `SmfPlayerTask`（ファイル）か `UsbMidiTask`（SysEx）。どちらも Core0 で、公開していない間だけ | `MidiEngineTask`（Core1）。公開している間だけ |
+
+書き込むタスクどうしは、`app` 層のミューテックスと使用中の音色セットの状態で排他する。
+
+- ミューテックスは、状態の変更、取り下げ、SysEx の 1 メッセージの処理の間だけ持つ。ファイルを読む間は持たず、状態を「ファイルの読み込み中」にする。`UsbMidiTask` は待たずに使用中を返すので、演奏の MIDI は止まらない
+- SysEx の転送中にファイルを選んだ場合は、`SmfPlayerTask` が状態を変えて転送を無効にする。以後の TONE_DATA は無視する
 
 公開の状態は 1 つのフラグで表す。
 
@@ -158,7 +215,7 @@ Built-in を選んでいる間と、次の場合は、何も登録せず、す�
 
 ---
 
-## 6. 設定値
+## 7. 設定値
 
 `src/config.h` で定義する。
 
@@ -172,12 +229,15 @@ Built-in を選んでいる間と、次の場合は、何も登録せず、す�
 
 ---
 
-## 7. 既知の制約
+## 8. 既知の制約
 
 - 打楽器バンク、LFO 感度、LFO の周波数は使わない
 - 一覧は起動時に作る。カードを差し替えた後は再起動する
-- 切り替えると鳴っている音が切れ、SMF の再生は読み込みの間だけ途切れる。時間は読み込む旋律バンクの数に比例する
+- 切り替えると鳴っている音が切れる。ファイルを読み込む場合は、SMF の再生も読み込みの間だけ途切れる。時間は読み込む旋律バンクの数に比例する
 - サスティンペダルの状態は解除される（次の CC#64 まで）
-- 選択は保存しないので、電源を入れ直すと Built-in に戻る
+- 選択は保存しないので、電源を入れ直すと Built-in に戻る。SysEx で送った音色も残らない
+- SysEx の転送時間はファイルの大きさに比例し、大きいファイルでは数秒かかる（[ADR 0012](../ADR/0012-tone-sysex-wopn-stream.md)）
+- SysEx で 1 音だけを差し替えることはできない。一部の音色だけの WOPN を送ると、他の音色は内蔵になる
+- `BUILD_SD_CARD` が OFF のビルドでは、SysEx の音色から内蔵に戻すのは TONE_ERASE か電源の入れ直しである
 - 音量の調整は TL だけから求めるので、エンベロープによる聞こえ方の差は残る。TL が 0 に近いキャリアは、それ以上大きくできない
 - 調整の値は TL 補正に入るので、デバッグ用の TL Trim を OFF にすると調整も外れる
