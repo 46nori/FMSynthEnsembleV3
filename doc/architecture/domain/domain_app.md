@@ -100,6 +100,7 @@ classDiagram
     class SmfPlayerTask {
         <<task Core0 / BUILD_SD_CARD>>
         SMF 再生 → gMidiQueue
+        SD カードの走査（ListFiles）
         InfoScreen へ Play/Stop/Error 通知
     }
 

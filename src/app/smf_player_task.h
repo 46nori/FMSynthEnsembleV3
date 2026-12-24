@@ -9,6 +9,7 @@
 #include <cstdint>
 
 #include "PlaybackSequence.h"
+#include "smf_directory.h"
 
 /**
  * @brief SDカード上のSMF（Standard MIDI File）を読み込み、gMidiQueue経由で再生する
@@ -73,6 +74,22 @@ void RequestLs();
 void RequestMount();  // SDカード抜き挿し後の手動復帰用
 void RequestSelectToneSet(uint16_t position);  // 0はAuto、1はGM、2はXG、3はGS（ROMの音色セット）。4以降はtoneフォルダの.wopn。発音は止まり、SMFは読み込み後に続きから再生する
 void RequestToneList();
+
+/** @brief ListFiles()で走査する一覧 */
+enum class FileList : uint8_t {
+    All,       ///< SDカード全体のSMF（Lsの連番と同じ順）
+    Playlist,  ///< playlistフォルダのSMF（ファイル名昇順）
+    Tone,      ///< toneフォルダの.wopn（ファイル名昇順）
+};
+
+/**
+ * @brief SmfPlayerTaskにファイルの走査を頼み、終わるまで待つ
+ * @details FatFsと走査の作業表はSmfPlayerTaskだけが使えるので、ほかのタスクはこの関数を通して一覧を得る。
+ *          visitorはSmfPlayerTaskの中で呼ばれる。呼び出し元はその間待っているので、呼び出し元の変数に書いてよい。
+ *          メニューを作るInfoScreenTask専用で、同時に複数のタスクから呼べない。
+ * @return 走査できなければfalse（フォルダがない場合を含む）
+ */
+bool ListFiles(FileList list, Platform::SmfFileVisitor visitor, void* context);
 
 /**
  * @brief 再生状態のスナップショットを取得する

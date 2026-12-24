@@ -144,6 +144,8 @@ sequenceDiagram
 
 設計ルールとして、**FatFsへのアクセスはSmfPlayerTaskからのみ行う**。DebuggerTaskはディレクトリ列挙も含めてすべてSmfPlayerTaskへコマンドとして委譲し、直接 `f_open`/`f_readdir` 等を呼ばない。この一元化により、複数タスクからの同時呼び出しはそもそも起こり得ない。
 
+LCDメニューの一覧を作る`InfoScreenTask`は、`SmfPlayer::ListFiles()`で走査を依頼して終わるまで待つ。一覧を受け取るコールバックは`SmfPlayerTask`の中で呼ばれる。SDカードがないと再マウントの待ちが長いので、`SmfPlayerTask`は依頼された走査の間だけ優先度を`InfoScreenTask`と同じに下げ、`MidiPanelTask`などを止めない。
+
 `FF_FS_REENTRANT` は既定の `0` のまま変更しない。当初は「一元化ルールが崩れた場合の事故検出用の保険」として `1` へ変更する案だったが、実装時に`ffsystem.c`のミューテックス実装が`OS_TYPE`（0:Win32〜4:CMSIS-RTOS）を`#ifndef`ガードなしの無条件`#define OS_TYPE 0`（Win32）に固定しており、`FreeRTOS`向けの分岐（`OS_TYPE==3`）が実装されているにもかかわらず選択できないことが判明した。`FF_FS_REENTRANT=1`にすると`<windows.h>`を含むWin32分岐がそのままコンパイルされ、ARM GCCでビルドできない。`ffconf.h`と異なり`ffsystem.c`は`no-OS-FatFS-SD-SDIO-SPI-RPi-Pico`の`CMakeLists.txt`で`target_sources`に直接パス指定されているため、インクルードパスの優先順位による上書きも効かない。`extern/`は直接編集禁止のため、この値は変更できない。
 
 事故検出の保険1つのために`extern/`のパッチ運用やライブラリのフォークといった重い対応を取るのは本末転倒なので、`FF_FS_REENTRANT`は既定値のまま、[4.3](#43-fatfsアクセスの一元化とff_fs_reentrant)冒頭の一元化ルールのみで安全性を担保する。同時呼び出しがそもそも起こり得ない設計になっているため、事故検出の保険がなくても一元化ルール自体が守られている限り安全性に問題はない。
@@ -433,7 +435,7 @@ RP2040（`pico`）でのビルド実測:
 
 | 項目 | 概算 |
 |---|---|
-| タスクスタック（LFN作業バッファ512バイト、Ls/Playのディレクトリ再帰走査を含む。[10](#10-既知の制約)参照） | 4KB（`TASK_STACK_SMF_PLAYER`実装値。ディレクトリ再帰走査1段ごとにFILINFO 256バイト分を消費するため2〜3KBの当初見積もりから増額） |
+| タスクスタック（`TASK_STACK_SMF_PLAYER`） | 6KB。FatFsのパス操作が、LFN 512バイトとexFAT 608バイトの作業バッファを呼び出しごとに使う。実機の最小残量はデバッガの`stats`で見られる |
 | `SmfSdByteSource`（`FIL`約590バイト×`kMaxSmfTracks`、[7.4.4](#74-マルチトラックマージformat-1とsdアクセス設計)） | 約14.4KB（`kMaxSmfTracks=25`固定で静的確保。実際に使うのは再生中のファイルのトラック数分のみ） |
 | コマンドキュー | 数十バイト（`SmfCommandMessage`×8。ファイル名を持たないため無視できる大きさ） |
 
@@ -445,7 +447,7 @@ RP2040（`pico`）でのビルド実測:
 
 - SMPTE形式のdivisionを持つSMFは対象外
 - SDボリュームへのアクセスはSmfPlayerTaskに一元化する（[4.3](#43-fatfsアクセスの一元化とff_fs_reentrant)）。`FF_FS_REENTRANT`は`ffsystem.c`のOS_TYPE固定（Win32）問題により既定の`0`のままで、事故検出の保険はない。一元化ルール自体を守ることが唯一の安全性の担保であり、他タスクからのSDアクセスが本当に必要になった場合は設計から見直す必要がある
-- LFNは `FF_LFN_UNICODE=2`（UTF-8）で既に有効。ファイル名は最大255バイト（UTF-8）まで扱える。作業バッファ確保方式は既定の `FF_USE_LFN=3`（ヒープ）から **`FF_USE_LFN=2`（スタック）に変更する**。FatFs呼び出し元をSmfPlayerTask 1つに一元化する設計（[4.3](#43-fatfsアクセスの一元化とff_fs_reentrant)）のため、512バイトの作業バッファをそのタスクのスタックに乗せれば、newlibヒープ（`_sbrk` ベース、`configTOTAL_HEAP_SIZE` のFreeRTOSヒープとは別領域）を経由せずに済み、動的確保に伴うフラグメンテーションの懸念自体がなくなる。作業バッファの確保・解放は `f_open`/`f_readdir` などパス探索系の呼び出し1回の中で完結し、`f_read()` のストリーミングループでは使われない（`ff.c` の `INIT_NAMBUF`/`FREE_NAMBUF` 参照）
+- LFNは `FF_LFN_UNICODE=2`（UTF-8）で既に有効。ファイル名は最大255バイト（UTF-8）まで扱える。作業バッファ確保方式は既定の `FF_USE_LFN=3`（ヒープ）から **`FF_USE_LFN=2`（スタック）に変更する**。FatFs呼び出し元をSmfPlayerTask 1つに一元化する設計（[4.3](#43-fatfsアクセスの一元化とff_fs_reentrant)）のため、作業バッファ（LFN 512バイト、exFAT 608バイト）をそのタスクのスタックに乗せれば、newlibヒープ（`_sbrk` ベース、`configTOTAL_HEAP_SIZE` のFreeRTOSヒープとは別領域）を経由せずに済み、動的確保に伴うフラグメンテーションの懸念自体がなくなる。作業バッファの確保・解放は `f_open`/`f_readdir` などパス探索系の呼び出し1回の中で完結し、`f_read()` のストリーミングループでは使われない（`ff.c` の `INIT_NAMBUF`/`FREE_NAMBUF` 参照）
 - `FF_USE_LFN`/`FF_FS_LOCK` を既定値から変更するには、`extern/` を直接編集せず、`src/drivers/storage/` に上書き用の `ffconf.h` を置きインクルードパスの優先順位で差し替える（[4.3](#43-fatfsアクセスの一元化とff_fs_reentrant)。実装済み）
 - SMFのトラック数は`kMaxSmfTracks=25`が上限（[7.4.4](#74-マルチトラックマージformat-1とsdアクセス設計)。手持ちファイル64件の実測最大値21に余裕を見た値）。超過ファイルは`ScanChunks()`が`SmfScanResult::TooManyTracks`を返し、トラック用`FIL`を1つも開かないままPlayが失敗する（状態は`Idle`のまま）。`FF_FS_LOCK`は32に引き上げ、`kMaxSmfTracks`を上回る余裕を持たせる
 - 断片化の激しいファイルでは、各トラックの初回位置決め（`OpenAt()`内の1回のシーク、[7.4.2](#74-マルチトラックマージformat-1とsdアクセス設計)）にFATチェーン走査のコストがかかる。これはPlayコマンドの起動レイテンシに乗るが、再生開始時の1回限りでありノートタイミングには影響しない

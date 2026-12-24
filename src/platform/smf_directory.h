@@ -23,6 +23,7 @@ using SmfFileVisitor = bool (*)(void* context, const char* path);
  * @details `Ls`はvisitorで直接標準出力へ列挙し、`Play <index>`は目的のインデックスに
  *          到達したらパスを控えて走査を打ち切る、という形でどちらもこの1つの関数を使う。
  *          インデックスはキャッシュせず、Playのたびにこの走査をやり直す。
+ *          FatFsと静的な作業表を使うので、SmfPlayerTaskだけが呼ぶ。
  * @param visitor 見つかったファイルごとに呼ぶコールバック
  * @param context visitorへ渡す任意のポインタ
  * @return ルート/子ディレクトリを開けない、または走査中にI/Oエラーが起きた場合はfalse
