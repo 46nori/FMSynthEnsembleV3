@@ -203,7 +203,8 @@ void NoteVoice::SetVolume(int vol, int16_t trem_atten) {
 |----------|----------|----------|
 | CC#92 | `trdepth` | active + hold へ即時 1 回 `ApplyVolumeToVoices()` |
 | CC#7 / CC#11（Volume / Expression） | `volume` / `expression`（既存） | active + hold へ `ApplyVolumeToVoices()`。トレモロの `trem_atten` も毎回 `ComputeTremAtten()` で再計算し、瞬断させない |
-| ResetAllController | `effect.Init()` で `trdepth = 0` | active + hold へ再適用 |
+| ResetAllController（CC#121） | `trdepth` は変えない。`expression` を初期値に戻す | active へ再適用（hold は離鍵する） |
+| Reset | `effect.Init()` で `trdepth = 0` | 不要（先に全音を止める） |
 | 周期実行（`TickVibrato`） | — | `ComputeTremAtten()` を計算し、直前と異なれば FM 書き込み（[7.2節](#72-周期実行tickvibratoの拡張)） |
 
 ### 7.1 `ApplyVolumeToVoices` の変更

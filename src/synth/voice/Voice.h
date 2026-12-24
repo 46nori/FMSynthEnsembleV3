@@ -160,6 +160,12 @@ public:
     virtual void ForceOff();
 
     /**
+     * @brief 離鍵後の余韻を消音する
+     * @details ForceOff() などで止めた後に呼ぶ。次の Note On で音量は戻る。余韻を持たない Voice は何もしない
+     */
+    virtual void Mute() {}
+
+    /**
      * @brief PB・coarse tune・ビブラートを合成してピッチを設定する
      * @param fx       チャンネルエフェクト（pbv/pbs/coarse_tune）
      * @param vib_cents  ビブラート偏差（セント、符号付き）

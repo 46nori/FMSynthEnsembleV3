@@ -91,6 +91,11 @@ public:
     void NoteOff() override;
 
     /**
+     * @brief 離鍵後の余韻を消音する
+     */
+    void Mute() override;
+
+    /**
      * @brief 発音中ノートの再トリガ
      * @param note       MIDI Note No.
      * @param bk_program MIDI Bank/Program No.

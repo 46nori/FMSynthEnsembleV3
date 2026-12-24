@@ -165,14 +165,14 @@ uint16_t MidiProcessor::Exec(const MidiEvent& evt) {
             channel->BankSelect_LSB(evt.data2);
             break;
         case MidiControllerAction::AllSoundOff:
-            channel->AllNoteOff();
+            channel->AllSoundOff();
             refresh_note_on_bit(mask, channel);
             break;
         case MidiControllerAction::ResetAllControllers:
             channel->ResetAllController();
             break;
         case MidiControllerAction::AllNotesOff:
-            channel->AllNoteOff();
+            channel->ReleaseAllNotes();
             refresh_note_on_bit(mask, channel);
             break;
         case MidiControllerAction::Unsupported:

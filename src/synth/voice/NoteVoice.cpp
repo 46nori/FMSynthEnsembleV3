@@ -182,6 +182,10 @@ void NoteVoice::NoteOff() {
     last_fm_trem_atten_ = INT16_MIN;
 }
 
+void NoteVoice::Mute() {
+    SetVolume(0, 0);  // 出力オペレータの TL を最大減衰にする
+}
+
 bool NoteVoice::TryRetrigger(int note, int32_t bk_program, int volume, ChannelEffects& effect,
                              uint8_t lr, int16_t vib_cents, int16_t trem_atten) {
     SetProgram(bk_program);
@@ -226,7 +230,7 @@ void NoteVoice::ApplyPitch(const ChannelEffects& fx, int16_t vib_cents, bool all
             // PitchBend計算用のマージンを使ってkey=108までサポート
             const int k = 11 + PBS_MARGIN;
             diff_vib      = PitchCalcVibDiff(k, vib_cents);
-            module.fm_set_pitch(fm_ch, 11, 7, static_cast<int16_t>(fnum[14] - fnum[13]) + diff_vib);
+            module.fm_set_pitch(fm_ch, 11, 7, static_cast<int16_t>(fnum[k + 1] - fnum[k]) + diff_vib);
         } else {
             const int k = adjusted_key % 12 + PBS_MARGIN;
             diff_vib    = PitchCalcVibDiff(k, vib_cents);
@@ -242,6 +246,7 @@ void NoteVoice::ApplyPitch(const ChannelEffects& fx, int16_t vib_cents, bool all
     int16_t pbkey;
     int16_t diff_pb;
     int k;
+    int16_t diff_base = 0;  // 基準Noteのピッチを、F-Number表の基準からずらす量（key=108のみ）
     int32_t bend_rem = 0;  // pbkeyからの半音内残差(8191分率、符号はpbvに従う)
 
     if (pbs <= PBS_MARGIN) {
@@ -262,8 +267,10 @@ void NoteVoice::ApplyPitch(const ChannelEffects& fx, int16_t vib_cents, bool all
         k   = 2;
         oct = 0;
     } else if (pbkey > 107) {
-        k   = 11 + PBS_MARGIN;
-        oct = 7;
+        // PitchBendなしの場合と同じく、key=107 を基準に半音上の 108 を作る
+        k          = 11 + PBS_MARGIN;
+        oct        = 7;
+        diff_base  = static_cast<int16_t>(fnum[k + 1] - fnum[k]);
     } else {
         k   = pbkey % 12 + PBS_MARGIN;
         oct = pbkey / 12 - 1;
@@ -302,7 +309,7 @@ void NoteVoice::ApplyPitch(const ChannelEffects& fx, int16_t vib_cents, bool all
     }
 
     const int16_t diff_vib = PitchCalcVibDiff(k, vib_cents);
-    module.fm_set_pitch(fm_ch, k - PBS_MARGIN, oct, diff_pb + diff_vib);
+    module.fm_set_pitch(fm_ch, k - PBS_MARGIN, oct, diff_base + diff_pb + diff_vib);
     DPRINTF(5, " PB k=%d, diff=%d \n", pbkey, diff_pb);
 }
 

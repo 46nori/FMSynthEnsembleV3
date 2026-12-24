@@ -146,9 +146,22 @@ public:
     virtual int NoteOff(int key) = 0;
 
     /**
-     * @brief All MIDI Note Off
+     * @brief 発音をすべて止める
+     * @details チャンネルの無効化、リセット、音色バンクの差し替えで使う。Hold1で保持中の音も止め、Hold1を解除する
      */
     virtual void AllNoteOff() = 0;
+
+    /**
+     * @brief CC#120 All Sound Off
+     * @details 余韻も含めて直ちに消音する。既定はAllNoteOff()と同じ
+     */
+    virtual void AllSoundOff() { AllNoteOff(); }
+
+    /**
+     * @brief CC#123 All Notes Off
+     * @details 発音中の全ノートの離鍵として扱う。既定はAllNoteOff()と同じ
+     */
+    virtual void ReleaseAllNotes() { AllNoteOff(); }
 
     /**
      * @brief CC#64 Hold1 (damper pedal)処理を行う
@@ -237,7 +250,8 @@ public:
 
     /**
      * @brief CC#121 Reset All Controller
-     * @details Program, Volume, Panはリセットされない
+     * @details RP-015で戻すと定めた値（ピッチベンド、モジュレーション、エクスプレッション、Hold1、RPN/NRPNの選択）だけを戻す。
+     *          音量、パン、音色、CC#92、RPN/NRPNで設定した値は変えない
      */
     virtual void ResetAllController();
 

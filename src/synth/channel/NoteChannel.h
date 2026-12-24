@@ -73,6 +73,9 @@ private:
     /** @brief holdQueue の Voice を KeyOff して freeQueue へ移す */
     void releaseHoldQueue();
 
+    /** @brief queue の Voice をすべて強制停止して freeQueue へ移す */
+    void forceOffQueue(VoiceQueue& queue);
+
     /** @brief Voice を KeyOff して freeQueue へ移す */
     void finishNoteOff(VoiceQueue& queue, VoiceQueue::iterator it);
 
@@ -108,9 +111,21 @@ public:
     void Reset() override;
 
     /**
-     * @brief 全ノートをOFFする
+     * @brief 発音をすべて止め、Hold1を解除する
      */
     void AllNoteOff() override;
+
+    /**
+     * @brief CC#120 All Sound Off
+     * @details 離鍵後の余韻も含めて消音する。Hold1の状態は変えない
+     */
+    void AllSoundOff() override;
+
+    /**
+     * @brief CC#123 All Notes Off
+     * @details Hold1がONの間は、離鍵と同じく保持に回す。CsmVoiceは必ず止める
+     */
+    void ReleaseAllNotes() override;
 
     /**
      * @brief 当該チャンネルに割り当てられたVoiceのうち、指定した状態のものを1つ手放す
@@ -161,8 +176,7 @@ public:
 
     /**
      * @brief CC#121 Reset All Controller
-     * @details effect/LFO 位相のリセットと、発音中・保持中 Voice への
-     *          Volume・Pan・ピッチ（ビブラート含む）の再適用を行う。
+     * @details 戻した値を発音中の Voice へ反映する。保持中の Voice は離鍵する
      */
     void ResetAllController() override;
 
