@@ -218,7 +218,7 @@ sequenceDiagram
 
 ## 6. レイヤ配置
 
-各コンポーネントの配置と依存方向は次のとおり。既存の依存制約（[architecture.md 4章](../architecture/architecture.md#4-依存関係)）に対し、`app`が`extern/`の型を直接扱う点だけが新しい。
+各コンポーネントの配置と依存方向は次のとおり。[architecture.md 4章](../architecture/architecture.md#4-依存関係)の依存制約のうち、`app`が`extern/`の型を直接扱う点だけが例外である。
 
 | コンポーネント | 配置 | 依存 |
 |---|---|---|

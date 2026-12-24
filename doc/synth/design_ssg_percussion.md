@@ -73,9 +73,9 @@ classDiagram
     SsgPercussion --> OpnBase : 全モジュール
 ```
 
-- `RhythmChannel::NoteOn` はパーカッションマップを引き、SSG 音色なら `SsgPercussion::NoteOn` に、リズム音源の楽器なら従来の処理に渡す。1 ノートが両方を鳴らすことはない
+- `RhythmChannel::NoteOn` はパーカッションマップを引き、SSG 音色なら `SsgPercussion::NoteOn` に、リズム音源の楽器なら [design_rhythm.md](design_rhythm.md#7-発音シーケンスと-damp-方針) の処理に渡す。1 ノートが両方を鳴らすことはない
 - `SsgPercussion` は `drivers/fm` の `OpnBase` の SSG API だけを使う（[architecture.md](../architecture/architecture.md) の依存制約どおり）。周波数とレベル（0〜`SSG_VOLUME_MAX`）で考え、レジスタ値の範囲やチップごとの違いは `OpnBase` に任せる
-- `SsgPercussion` が使う `OpnBase` の API は次のとおり。既存の `ssg_set_pitch` は 12 音の表とオクターブで周期を決めるので、任意の周波数とピッチの変化には使えない
+- `SsgPercussion` が使う `OpnBase` の API は次のとおり。`ssg_set_pitch` は 12 音の表とオクターブで周期を決めるので、任意の周波数とピッチの変化には使えない
 
 | API | 内容 |
 |---|---|

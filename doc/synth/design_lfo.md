@@ -3,9 +3,8 @@
 MIDI チャンネル単位のソフトウェア LFO（位相・レート）の生成部分の設計を定義する。
 LFO が生成する変調量をどの合成先（ピッチ／振幅等）に適用するかは、この文書のスコープ外とする。
 
-現時点での唯一の消費先はビブラート（ピッチ変調）であり、詳細は [design_pitch_effect.md](design_pitch_effect.md) を参照する。
-本書は LFO 生成部分（位相・レート・ライフサイクル・周期実行）を消費先非依存の形で切り出したものであり、
-`design_pitch_effect.md`（ピッチへの合成・MIDI マッピング）とは記述を重複させない（経緯は [10. 位置づけ](#10-位置づけ) 参照）。
+消費先はビブラート（ピッチ変調、[design_pitch_effect.md](design_pitch_effect.md)）とトレモロ（振幅変調、[design_tremolo.md](design_tremolo.md)）の 2 つである。
+本書は LFO の生成部分（位相・レート・ライフサイクル・周期実行）だけを扱う（分担は [10. 位置づけ](#10-位置づけ) 参照）。
 
 関連: [design_pitch_effect.md](design_pitch_effect.md)、[design_voice_allocation.md](design_voice_allocation.md)、[design_concurrency.md](../architecture/design_concurrency.md)
 
@@ -75,7 +74,7 @@ struct ChannelLfoState {
 - `effect.vbrate`（NRPN 1:8）変更時と `Reset` で `phase_inc` を再計算する（`NoteChannel::updateLfoPhaseInc()`）
 - `Reset` で `phase = 0`
 
-現在の唯一の消費先であるビブラートの深さ・レートは `MidiChannel::effect`（`ChannelEffects`、`Voice.h`）にある `vbrate` / `vbdepth` で表現される。LFO 自体（本書のスコープ）が持つのは位相・位相増分のみで、深さのような消費先固有のパラメータは持たない。
+レートと、消費先ごとの深さは `MidiChannel::effect`（`ChannelEffects`、`Voice.h`）の `vbrate`、`vbdepth`（ビブラート）、`trdepth`（トレモロ）で表す。LFO 自体（本書のスコープ）が持つのは位相・位相増分のみで、深さのような消費先固有のパラメータは持たない。
 
 ---
 
@@ -130,7 +129,7 @@ phase_inc = (uint32_t)(rate_hz * VIBRATO_DT_SEC * 4294967296.0)  // 2^32
 
 **無音中は位相を進めない。** 無音中も位相を進めると、休符の長さによって次の Note On 時の位相が音によってばらつく。休符明けの変調開始位置を予測可能にするため、無音中は位相を止め、無音からの Note On で位相 0 から再開する。
 
-この判断は、ビブラート（ピッチ変調、現時点での唯一の消費先）を対象とした実機での同一曲試聴により確定した経緯を持つ。
+この 2 つの規則は、ビブラートを対象に、実機で同じ曲を聴き比べて決めた。
 
 ---
 
@@ -157,11 +156,11 @@ flowchart LR
 
 `NoteChannel::TickVibrato(phase_ticks)` の動作:
 
-1. ビブラート（`vbdepth`）・トレモロ（`trdepth`）のいずれも深さ 0、または `!IsActive()` なら return（消費先がピッチ・振幅の 2 系統に増えたため、どちらか一方が有効なら継続する）
+1. ビブラート（`vbdepth`）・トレモロ（`trdepth`）のいずれも深さ 0、または `!IsActive()` なら return（どちらか一方が有効なら継続する）
 2. `phase_ticks` は呼び出し間隔の遅れを補正する引数（1 周期分の呼び出しなら 1）。`lfo_.phase += lfo_.phase_inc * phase_ticks`
 3. 位相から生成したサンプルを、有効な消費先（ピッチ・振幅）へそれぞれ適用する。振幅側は [design_tremolo.md](design_tremolo.md) を参照
 
-関数名は当初ビブラート専用だった名残でビブラートのままだが、実体はビブラート・トレモロ共有の LFO ティック関数である。
+関数名はビブラートだが、ビブラートとトレモロが共有する LFO のティック処理である。
 
 負荷の目安: 最大 24 Voice × 更新レート（既定 50 Hz）で、典型 8 音なら CPU 数 % 未満（消費先の適用処理・FM レジスタ書き込みのコストは含まない。ピッチへの適用コストは [design_pitch_effect.md](design_pitch_effect.md) を参照）。
 
@@ -199,6 +198,4 @@ YM2203 は `lfo_feature_` が null のため、`fm_turnon_LFO()` / `fm_turnoff_L
 
 ## 10. 位置づけ
 
-本書は、`design_pitch_effect.md`（ビブラート・ピッチエフェクト設計）から LFO 生成部分（位相・レート・ライフサイクル・周期実行）を消費先非依存の形で切り出したものである。`design_pitch_effect.md` 側は本書の内容を再掲せず、必要箇所からこの文書へリンクする形に整理済みである。
-
-境界: 「位相がいつ・どう進むか」（生成）は本書、「その位相サンプルを深さ・遅延と組み合わせてどうピッチへ合成するか」（消費）は `design_pitch_effect.md` が扱う。
+「位相がいつ・どう進むか」（生成）は本書が扱う。「その位相サンプルを深さや遅延と組み合わせてどう合成するか」（消費）は、ピッチを [design_pitch_effect.md](design_pitch_effect.md)、振幅を [design_tremolo.md](design_tremolo.md) が扱う。

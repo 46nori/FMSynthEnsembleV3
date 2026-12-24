@@ -281,5 +281,7 @@ classDiagram
 | `usb/` | `tusb_config.h` | TinyUSB 設定（USB MIDI デバイスクラス、OSAL モード） |
 | `usb/` | `usb_descriptors.cpp` | USB ディスクリプタ（VID/PID・string） |
 | `storage/` | `hw_config.c` | no-OS-FatFS 向け SD カード SPI ピン設定コールバック |
+| `storage/` | `ffconf.h` | FatFs の設定（ライブラリ同梱のものを置き換える） |
+| `storage/` | `sdio_disabled.c` | ビルドしない SDIO ドライバの関数の代わりの定義（[ADR 0004](../../ADR/0004-exclude-sdio-driver.md)） |
 
 TinyUSB の `tud_task()` 呼び出しと MIDI ストリーム読み出しは `app/UsbMidiTask` の責務であり、ドライバ層は設定とディスクリプタのみを提供する。

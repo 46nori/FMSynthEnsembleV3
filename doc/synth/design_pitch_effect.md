@@ -222,7 +222,7 @@ delay_ms       = effect.vbdelay * VIBRATO_DELAY_MAX_MS / 127;
 delay_ticks    = round(delay_ms / VIBRATO_PERIOD_MS);  // VIBRATO_PERIOD_MS は design_lfo.md 9章
 ```
 
-`VIBRATO_DELAY_MAX_MS` は `vbdelay=126` のときの遅延量上限（[13章](#13-ビルド設定)）。`vbdelay=0`（NRPN 未送信時の初期値）は遅延なしを意味し、既存の（遅延機能導入前の）挙動と一致する。
+`VIBRATO_DELAY_MAX_MS` は `vbdelay=126` のときの遅延量上限（[13章](#13-ビルド設定)）。`vbdelay=0`（NRPN 未送信時の初期値）は遅延なしを意味する。
 
 ### 8.3 状態とライフサイクル
 
@@ -240,9 +240,9 @@ delay_ticks    = round(delay_ms / VIBRATO_PERIOD_MS);  // VIBRATO_PERIOD_MS は 
 
 無音からの Note On で `vib_delay_ticks_` をセットするのは、LFO 位相リセット（[design_lfo.md 6章](design_lfo.md#6-位相ライフサイクル)）と同じトリガである。和音中の新音でリセットしない理由も同様（進行中の変調状態を不連続にしない）。
 
-### 8.4 `TickVibrato` への追加ゲート
+### 8.4 `TickVibrato` での遅延の扱い
 
-`NoteChannel::TickVibrato()`（既存の早期 return 条件は [design_lfo.md 7章](design_lfo.md#7-周期実行midienginetask)参照）に、遅延カウントダウンの分岐を追加する。
+`NoteChannel::TickVibrato()` は、早期 return の判定（[design_lfo.md 7章](design_lfo.md#7-周期実行midienginetask)）のあとで遅延のカウントダウンを調べる。
 
 ```mermaid
 flowchart TD

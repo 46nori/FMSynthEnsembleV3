@@ -53,7 +53,7 @@ LFO の生成（位相・レート・ライフサイクル）は [design_lfo.md]
 
 - `NoteChannel`（MIDI ch 1〜16、ch 10 を除く）
 - 発音中の `NoteVoice`（`activeQueue` / `holdQueue`）
-- CC#92 の MIDI からの設定と、既存の Volume/Expression 経路（`fm_set_volume` / FM TL）への合成
+- CC#92 の MIDI からの設定と、Volume/Expression の経路（`fm_set_volume` / FM TL）への合成
 
 ### 2.2 非対象
 
@@ -113,11 +113,11 @@ struct ChannelEffects {
     uint8_t trdepth;      // 0..127 → tremolo depth（CC#92、本書）
     int8_t  coarse_tune;
 
-    void Init();  // 既存フィールドに加え trdepth = 0
+    void Init();  // trdepth は 0
 };
 ```
 
-`trdepth` は既存の `ChannelEffects` に 1 フィールド追加するのみ。ピッチ側フィールドとは独立に扱う。
+`trdepth` は `ChannelEffects` のピッチ側のフィールドとは独立に扱う。
 
 ### 4.2 NoteVoice 側の追加状態
 
@@ -209,7 +209,7 @@ void NoteVoice::SetVolume(int vol, int16_t trem_atten) {
 
 ### 7.1 `ApplyVolumeToVoices` の変更
 
-既存の `NoteChannel::ApplyVolumeToVoices()` は Voice ごとの velocity から `EffectiveVolume()` を都度計算する。`trem_atten` は velocity に依存しないため、チャンネルで 1 回計算して全 Voice で共有する。
+`NoteChannel::ApplyVolumeToVoices()` は Voice ごとの velocity から `EffectiveVolume()` を都度計算する。`trem_atten` は velocity に依存しないため、チャンネルで 1 回計算して全 Voice で共有する。
 
 ```cpp
 void NoteChannel::ApplyVolumeToVoices() {
