@@ -46,16 +46,16 @@ constexpr ResetStatus UnpackResetStatus(uint32_t packed) {
 // MidiEngineTask が gResetPulseSeq を進める前に release で書き、InfoScreenTask は gResetPulseSeq の変化を見てから acquire で読む
 extern std::atomic<uint32_t> gResetStatus;
 
-// Reset が gMidiControlQueue 満杯時に消失するのを防ぐフォールバックフラグ。
-// MidiIpcSendMidiControl() が Reset のキュー送信に失敗した場合のみ true にセットされ、
-// MidiEngineTask がキューをドレインした後に確認してクリアする。
+// Reset がキュー満杯時に消失するのを防ぐフォールバックフラグ。
+// Reset のキュー送信に失敗した場合のみ true にセットされ、
+// MidiEngineTask が gMidiQueue をドレインした後に確認してクリアする。
 extern std::atomic<bool> gPendingReset;
 // gPendingReset が補う Reset に、規格を宣言するものが含まれていたか（MidiProfile。0 は宣言なし）。
 // MidiEngineTask が取得とクリアを同時に行う
 extern std::atomic<uint8_t> gPendingResetProfile;
-// 最後に届いた、規格を宣言する Reset の規格（MidiProfile）。MidiIpcSendMidiControl() がキューへ入れる前に書く。
-// MidiEngineTask は規格を宣言する Reset を処理するとき、イベントの値ではなくこれを使う。キューの先頭への割り込みや
-// gPendingReset で処理の順序が届いた順と変わっても、最後に届いた規格が残る
+// 最後に届いた、規格を宣言する Reset の規格（MidiProfile）。MidiIpcSendStreamReset() がキューへ入れる前に書く。
+// MidiEngineTask は、届いた順に処理できない gPendingReset の分でこれを使い、最後に届いた規格を残す。
+// ROM の音色セットの固定をやめるときにも使う
 extern std::atomic<uint8_t> gLatestResetProfile;
 
 // MidiEngineTask が ToneBankUnload を処理するたびに +1 する。要求側はこの変化で完了を知る
@@ -112,6 +112,14 @@ bool MidiIpcSendMidiEvent(const MidiEvent& event);
  */
 bool MidiIpcSendMidiEventGuaranteed(const MidiEvent& event);
 
+/**
+ * @brief MIDI の流れに含まれる Reset を、演奏イベントと同じ到着順で gMidiQueue へ送信
+ * @param profile 規格を宣言する Reset の規格。System Reset は None
+ * @return キューが満杯なら false。その Reset は gPendingReset が補うので失われない
+ * @details 別のキューで送ると、直後に届いた Program Change などが先に実行され、Reset で消える
+ */
+bool MidiIpcSendStreamReset(MidiProfile profile, uint32_t timestamp_us);
+
 #if ENABLE_MIDI_TIMING_STATS
 /**
  * @brief Core1 でのキュー滞留時間とイベント実行時間を記録
@@ -131,6 +139,7 @@ void MidiIpcRecordVibratoTiming(uint32_t execution_us);
  * @brief MIDIコントロールイベントキューに MIDIコントロールイベントを送信する
  * @param event 送信する MIDIコントロールイベント
  * @return 送信成功なら true、キューが満杯などで送信できない場合は false
+ * @details パネルとデバッガからの Reset は、他の制御イベントより先に処理されるようキューの先頭に入れる
  */
 bool MidiIpcSendMidiControl(const MidiControlEvent& event);
 

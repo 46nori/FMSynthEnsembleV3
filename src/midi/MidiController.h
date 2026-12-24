@@ -60,6 +60,7 @@ constexpr bool IsSupportedMidiEvent(const MidiEvent& event) {
     case MidiEventType::NoteOn:
     case MidiEventType::ProgramChange:
     case MidiEventType::PitchBend:
+    case MidiEventType::Reset:
         return true;
     case MidiEventType::ControlChange:
     case MidiEventType::ChannelMode:

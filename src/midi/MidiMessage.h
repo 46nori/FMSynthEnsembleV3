@@ -17,6 +17,7 @@ enum class MidiEventType : uint8_t {
     ChannelAftertouch,
     PitchBend,
     ChannelMode,
+    Reset,  // GM / XG / GS のリセット SysEx か System Reset。data1 は MidiProfile
 };
 
 struct MidiEvent {
@@ -51,7 +52,7 @@ enum class MidiProfile : uint8_t {
 };
 
 enum class MidiControlType : uint8_t {
-    Reset,
+    Reset,           // パネルとデバッガからのリセット。MIDI の流れに含まれるものは MidiEventType::Reset
     DebugDumpChannel,
     DebugDumpVoice,
     DebugDumpProgram,
@@ -66,7 +67,6 @@ enum class MidiControlType : uint8_t {
 struct MidiControlEvent {
     MidiControlType type;
     uint8_t         channel;
-    uint8_t         profile;  // Reset: MidiProfile。それ以外は 0
     uint8_t         value;    // ToneRomSelect: 0 は固定をやめる（Auto）、1 以上は固定する FmToneRomId + 1。それ以外は 0
     uint32_t        timestamp_us;
 };

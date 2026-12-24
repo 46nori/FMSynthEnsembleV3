@@ -21,6 +21,7 @@
 | [0013](0013-bundled-wopn-banks.md) | ROM に載せる FM 音色の元の WOPN を、ライセンスの確認できた 2 つに限ってリポジトリに同梱する | 採用 |
 | [0014](0014-rom-tone-set-by-profile-reset.md) | ROM の音色セットを ToneBank が引き、GM / XG / GS のリセットで切り替える | 採用 |
 | [0015](0015-ssg-percussion.md) | リズム音源で鳴らせない GM パーカッションを、全モジュールの SSG とソフトウェアのエンベロープで鳴らす | 採用 |
+| [0016](0016-stream-reset-in-midi-queue.md) | MIDI の流れに含まれる Reset を、演奏イベントと同じ FIFO で運ぶ | 採用 |
 
 ## 書き方
 

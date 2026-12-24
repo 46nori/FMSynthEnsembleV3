@@ -14,6 +14,7 @@ classDiagram
         ChannelAftertouch
         PitchBend
         ChannelMode
+        Reset
     }
 
     class MidiEvent {
@@ -86,7 +87,6 @@ classDiagram
     class MidiControlEvent {
         +MidiControlType type
         +uint8_t channel
-        +uint8_t profile
         +uint8_t value
         +uint32_t timestamp_us
     }

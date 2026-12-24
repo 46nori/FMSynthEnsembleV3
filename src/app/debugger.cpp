@@ -34,6 +34,7 @@ const char* MidiEventTypeName(MidiEventType type) {
     case MidiEventType::ChannelAftertouch:return "ChannelAT";
     case MidiEventType::PitchBend:        return "PB";
     case MidiEventType::ChannelMode:      return "ChannelMode";
+    case MidiEventType::Reset:            return "Reset";
     }
     return "?";
 }

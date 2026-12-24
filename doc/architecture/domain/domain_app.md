@@ -29,6 +29,7 @@ classDiagram
         +gPendingReset : atomic~bool~
         +MidiIpcInitialize() bool
         +MidiIpcSendMidiEvent(event) bool
+        +MidiIpcSendStreamReset(profile, timestamp_us) bool
         +MidiIpcSendMidiControl(event) bool
         +MidiIpcGetStats() MidiIpcStats
     }

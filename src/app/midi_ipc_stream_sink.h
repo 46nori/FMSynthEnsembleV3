@@ -34,10 +34,7 @@ public:
     }
 
     void OnProfileReset(MidiProfile profile) override {
-        MidiControlEvent ctl{};
-        ctl.type = MidiControlType::Reset;
-        ctl.profile = static_cast<uint8_t>(profile);
-        (void)MidiIpcSendMidiControl(ctl);
+        (void)MidiIpcSendStreamReset(profile, static_cast<uint32_t>(time_us_64()));
     }
 
     void OnVendorSysEx(uint8_t /*cmd*/, const uint8_t* /*payload*/, uint16_t /*len*/) override {}

@@ -156,14 +156,14 @@ sequenceDiagram
     participant T as ToneBank
 
     S->>K: OnProfileReset(GM / XG / GS / None)
-    K->>E: MidiControlType::Reset（profile を載せる）
+    K->>E: MidiEventType::Reset（data1 に profile を載せる）
     E->>T: SelectProfile(profile)
     E->>E: MidiProcessor::Reset()
     E->>E: gResetStatus を更新し、gResetPulseSeq を進める
     Note over E: 次の Note On で音色を引き直す
 ```
 
-- 規格は、イベントの値ではなく、最後に届いた規格を使う（`gLatestResetProfile`。[design_concurrency.md](../architecture/design_concurrency.md)）。GM System On と XG System On が続けて届き、処理の順序が届いた順と変わっても、XG が残る
+- リセットは届いた順に処理するので、GM System On と XG System On が続けて届くと XG が残る。キューがあふれて順序が変わったときも、最後に届いた規格（`gLatestResetProfile`）が残る（[design_concurrency.md](../architecture/design_concurrency.md#44-共有変数volatile--atomic)）
 - `MidiEngineTask` が、`MidiProcessor::Reset()` の前に切り替える。`Resolve()` を呼ぶのも同じタスクなので、排他は要らない。`Reset()` が全音を止め、ボイスが音色への参照を手放すので、最初の Note On で新しい音色がレジスタに書かれる
 - 読み込んだ音色セットがある間は、使う音色セットは変わらない。選んでいる ROM の音色セットだけが切り替わる（固定していなければ）
 - SMF が先頭で送る GM / XG / GS のメッセージでも切り替わる。USB MIDI と SMF は同じ `MidiIpcStreamSink` を通る
