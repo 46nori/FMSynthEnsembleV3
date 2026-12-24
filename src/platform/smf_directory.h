@@ -49,4 +49,13 @@ constexpr int kPlaylistNameMax = 63;
  */
 bool ForEachPlaylistFile(SmfFileVisitor visitor, void* context);
 
+/** @brief 一覧に載せる音色ファイルの最大数 */
+constexpr int kToneFilesMax = kPlaylistMaxFiles;
+
+/**
+ * @brief SDカードの`tone`フォルダ直下の.wopnファイルを、ファイル名の昇順で走査する
+ * @details 条件と戻り値は ForEachPlaylistFile() と同じ。作業表も共有するので、同時に呼べない
+ */
+bool ForEachToneFile(SmfFileVisitor visitor, void* context);
+
 }  // namespace Platform

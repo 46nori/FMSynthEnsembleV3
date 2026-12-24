@@ -694,7 +694,7 @@ SOFTWARE.
 
 ```text
 // FM tone parameter table (General MIDI Level 1, 128 programs)
-// Program Change N -> fm_tone_table[N] (29-byte OPN register values per program)
+// Program Change N -> fm_tone_table[N] (note offset and 29-byte OPN register values)
 //
 // Instrument data provenance:
 //   (1) fmmidi — hardcoded GM instruments in program.h

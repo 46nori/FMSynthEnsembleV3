@@ -6,6 +6,7 @@
 //
 #include <cstdio>
 #include "NoteChannel.h"
+#include "tone/ToneBank.h"
 #include "VoiceLimits.h"
 #include "config.h"
 #include "debugger.h"
@@ -239,8 +240,9 @@ void NoteChannel::BankSelect_LSB(uint8_t val) {
     }
     bCsmVoiceMode = false;
 #endif
-    // 非CSM bankは GM0:0 に正規化（program 部は維持）
-    bk_program &= 0xffff;
+    // 受信したバンクを保持する。定義のないバンクの扱いは ToneBank が決める
+    bk_program = (bk_program & 0xffff) | (static_cast<int32_t>(bk_stg_msb & 0x7f) << 24) |
+                 (static_cast<int32_t>(val & 0x7f) << 16);
 }
 
 void NoteChannel::SetProgram(uint8_t no) {
@@ -253,13 +255,7 @@ void NoteChannel::SetProgram(uint8_t no) {
                     static_cast<unsigned>(bk_rx_msb), static_cast<unsigned>(bk_rx_lsb),
                     static_cast<unsigned>(no), ClassifyBankLabel(bk_rx_msb, bk_rx_lsb, channel + 1));
     }
-#if ENABLE_CSM != 0
-    if (bCsmVoiceMode) {
-        bk_program = (bk_program & 0xffff0000) | no;
-        return;
-    }
-#endif
-    bk_program = no;
+    bk_program = (bk_program & 0xffff0000) | no;
 }
 
 void NoteChannel::ApplyVolumeToVoices() {
@@ -417,6 +413,12 @@ int NoteChannel::NoteOn(int key, int velocity) {
         return 1;
     }
 #endif
+
+    // 無音にするバンクは、ボイスを確保せずに終える
+    if (ToneBank::GetInstance().Resolve((bk_program >> 24) & 0x7f, (bk_program >> 16) & 0x7f,
+                                        bk_program & 0x7f) == nullptr) {
+        return -1;
+    }
 
     // D1: チャンネル無音（active + hold が空）からの Note On のみ位相リセット。
     // 和音中の新音で裏旋律など既存 Voice のビブラート位相を乱さない。

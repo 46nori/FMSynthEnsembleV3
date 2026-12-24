@@ -221,6 +221,13 @@ void handle_control_event(const MidiControlEvent& ctl, MidiEngineTaskContext* ct
             ch->RefreshActiveFmVolume();
         }
         break;
+    case MidiControlType::ToneBankUnload:
+        ctx->processor->UnloadToneBank();
+        engine_note_on_bits = 0;
+        ch10_led_hold_until_us = 0;
+        gLastNoteOnBitmap = 0;
+        gToneBankUnloadSeq.fetch_add(1, std::memory_order_release);
+        break;
     case MidiControlType::RhythmLevelOffset: {
         if (ctl.channel > RHYTHM_LEVEL_OFFSET_MAX) {
             break;

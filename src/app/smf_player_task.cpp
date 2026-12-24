@@ -21,6 +21,7 @@
 #include "smf_sd_byte_source.h"
 #include "smf_directory.h"
 #include "init.h"
+#include "tone_bank_loader.h"
 #include "config.h"
 #include "PlaybackSequence.h"
 #include "fixtures/smf_test_fixtures.h"
@@ -39,7 +40,7 @@ constexpr uint8_t kMaxSmfTracks = 25;
 // ---------------------------------------------------------------------------
 
 enum class SmfCommand : uint8_t {
-    Play, PlayPlaylist, Stop, Pause, Resume, Next, Prev, SetRepeat, SetShuffle, SetPlaybackMode, SetTempoScale, SetDefaultTempoScale, Ls, Mount
+    Play, PlayPlaylist, Stop, Pause, Resume, Next, Prev, SetRepeat, SetShuffle, SetPlaybackMode, SetTempoScale, SetDefaultTempoScale, Ls, Mount, SelectToneSet, ToneList
 };
 
 struct SmfCommandMessage {
@@ -381,6 +382,38 @@ public:
         PublishStatus();
     }
 
+    // 音色セットを切り替える。読み込みの間はイベントを送れないので、再生中なら発音を止め、
+    // 読み込みにかかった分だけ以降の発火時刻を後ろにずらす
+    void HandleSelectToneSet(uint16_t position) {
+        const bool playing = state_ == PlayerState::Playing;
+        uint64_t remaining_us = 0;
+        if (playing) {
+            const uint64_t now = time_us_64();
+            remaining_us = scheduled_time_us_ > now ? scheduled_time_us_ - now : 0;
+            SendAllNotesOff();
+        }
+        const bool selected = SelectToneSet(position, tone_set_);
+        if (playing) {
+            scheduled_time_us_ = time_us_64() + remaining_us;
+        }
+        PublishStatus();
+#if !BUILD_I2C_DISPLAY
+        (void)selected;
+#else
+        // 再生中はステータス行が自動で消えないので、成功したら曲名の表示に戻す。
+        // 失敗の表示は、次の曲まで残す
+        if (state_ != PlayerState::Idle && selected) {
+            if (song_title_[0] != '\0') {
+                InfoScreen::NotifyPlay(song_title_);
+            } else {
+                InfoScreen::NotifyTrackStart();
+            }
+        }
+#endif
+    }
+
+    void HandleToneList() { PrintToneSets(tone_set_); }
+
     // メインループのulTaskNotifyTake()に渡す待ちtick数
     TickType_t WaitTicks() const {
         if (pending_ != PendingEvent::None) {
@@ -516,6 +549,7 @@ private:
         status.tempo_scale_percent = tempo_scale_percent_;
         status.default_tempo_scale_percent = default_tempo_scale_percent_;
         status.track_serial = track_serial_;
+        status.tone_set = tone_set_;
         taskENTER_CRITICAL();
         gStatus = status;
         taskEXIT_CRITICAL();
@@ -815,6 +849,7 @@ private:
     uint16_t tempo_scale_percent_ = SmfPlayer::kTempoScaleDefaultPercent;
     uint16_t default_tempo_scale_percent_ = SmfPlayer::kTempoScaleDefaultPercent;  // 曲開始時に読み込む倍率
     uint16_t track_serial_ = 0;
+    uint16_t tone_set_ = 0;  // 使用中の音色セット。電源投入時は内蔵の音色
     uint64_t scheduled_time_us_ = 0;
     uint64_t paused_remaining_us_ = 0;
 
@@ -839,6 +874,8 @@ void SmfPlayer::RequestSetTempoScale(uint16_t percent) { SendCommand(SmfCommand:
 void SmfPlayer::RequestSetDefaultTempoScale(uint16_t percent) { SendCommand(SmfCommand::SetDefaultTempoScale, percent); }
 void SmfPlayer::RequestLs()                            { SendCommand(SmfCommand::Ls, 0); }
 void SmfPlayer::RequestMount()                         { SendCommand(SmfCommand::Mount, 0); }
+void SmfPlayer::RequestSelectToneSet(uint16_t position) { SendCommand(SmfCommand::SelectToneSet, position); }
+void SmfPlayer::RequestToneList()                      { SendCommand(SmfCommand::ToneList, 0); }
 
 SmfPlayer::Status SmfPlayer::GetStatus() {
     Status status;
@@ -892,6 +929,8 @@ void SmfPlayerTask(void* /*param*/) {
                     break;
                 case SmfCommand::Ls:           runner.HandleLs(); break;
                 case SmfCommand::Mount:        runner.HandleMount(); break;
+                case SmfCommand::SelectToneSet: runner.HandleSelectToneSet(cmd.arg); break;
+                case SmfCommand::ToneList:     runner.HandleToneList(); break;
                 }
             }
         } else {

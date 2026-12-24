@@ -5,6 +5,7 @@
 // See LICENSE file for details.
 //
 #include <cstdio>
+#include "tone/ToneBank.h"
 #include "MidiController.h"
 #include "MidiProcessor.h"
 #include "debugger.h"
@@ -63,6 +64,15 @@ void MidiProcessor::Reset() {
 
     // NoteOn状態のリセット
     note_on_bits = 0;
+}
+
+void MidiProcessor::UnloadToneBank() {
+    for (auto& channel : channels) {
+        channel->AllNoteOff();
+    }
+    note_on_bits = 0;
+    VoiceAllocator::GetInstance().DetachTones();
+    ToneBank::GetInstance().Unload();
 }
 
 //

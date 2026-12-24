@@ -210,6 +210,10 @@ void InfoScreen::NotifyError(const char* message) {
     PostEventWithGate(ScreenEventKind::Error, message, true);
 }
 
+void InfoScreen::NotifyMessage(const char* message) {
+    NotifyError(message);
+}
+
 void InfoScreenTask(void* param) {
     auto* ctx = static_cast<InfoScreenTaskContext*>(param);
     gInfoScreenTaskHandle = xTaskGetCurrentTaskHandle();

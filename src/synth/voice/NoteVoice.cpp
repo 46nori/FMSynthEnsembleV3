@@ -9,6 +9,7 @@
 #include <cstdlib>
 #include <climits>
 #include "NoteVoice.h"
+#include "tone/ToneBank.h"
 #include "config.h"
 #include "debugger.h"
 
@@ -71,12 +72,26 @@ static int16_t PitchCalcVibDiff(int k, int16_t vib_cents) {
     return static_cast<int16_t>(static_cast<int32_t>(semitone) * vib_cents / 100);
 }
 
+/** @brief 音色のノートオフセットを足した Note を返す。発音できる範囲（12-108）を超える場合は、
+ *  オフセットを 1 オクターブずつ弱めて音名を保つ。オフセットがなければ key のまま */
+static int ApplyNoteOffset(int key, int offset) {
+    while (offset < 0 && key + offset < 12) {
+        offset += 12;
+    }
+    while (offset > 0 && key + offset > 108) {
+        offset -= 12;
+    }
+    return key + offset;
+}
+
 NoteVoice::NoteVoice(OpnBase& module, uint8_t ch, int id)
     : Voice(false, id),  // NoteType
       module(module),
       fm_ch(ch),
       last_fm_vib_cents_(INT16_MIN),
-      last_fm_trem_atten_(INT16_MIN) {
+      last_fm_trem_atten_(INT16_MIN),
+      tone_(nullptr),
+      tone_stale_(false) {
     SetProgram(0);   // デフォルト音色
     SetVolume(100, 0);  // デフォルト音量
 }
@@ -90,6 +105,7 @@ void NoteVoice::Reset() {
     // コンストラクタと同じ設定にする
     // 外部キーボードから使用するときなどのために音色をデフォルトに戻しておく
     Voice::Reset();
+    tone_ = nullptr;  // レジスタが初期化されている可能性があるので、必ず書き直す
     SetProgram(0);
     SetVolume(100, 0);
 }
@@ -99,12 +115,28 @@ int NoteVoice::GetModuleId() {
 }
 
 void NoteVoice::SetProgram(int32_t no) {
-    if (bk_program != no) {
-        module.fm_set_tone(fm_ch, no & 0xff);
-        bk_program = no;
-        volume     = -1;  // 音色TLが戻るため、同じMIDI volumeでも再適用する
+    const uint8_t program = no & 0x7f;
+    const FmTone* tone = ToneBank::GetInstance().Resolve((no >> 24) & 0x7f, (no >> 16) & 0x7f, program);
+    if (tone == nullptr) {
+        tone = &FmBuiltinTone(program);  // 無音の判定は呼び出し側で済んでいる
+    }
+    bk_program = no;
+    if (tone != tone_ || tone_stale_) {
+        module.fm_set_tone(fm_ch, *tone);
+        tone_       = tone;
+        tone_stale_ = false;
+        volume = -1;  // 音色TLが戻るため、同じMIDI volumeでも再適用する
         DPRINTF(4, " P%04x:%d ", no >> 16, no & 0xff);
     }
+}
+
+void NoteVoice::DetachTone() {
+    if (tone_ == nullptr) {
+        return;
+    }
+    tone_       = &FmBuiltinTone(bk_program & 0x7f);
+    tone_stale_ = true;
+    volume      = -1;
 }
 
 void NoteVoice::SetVolume(int vol, int16_t trem_atten) {
@@ -115,7 +147,7 @@ void NoteVoice::SetVolume(int vol, int16_t trem_atten) {
     const int32_t combined = static_cast<int32_t>(opn_attenuation[vol]) + trem_atten;
     const uint8_t clamped  = static_cast<uint8_t>(
         combined < 0 ? 0 : (combined > 127 ? 127 : combined));
-    module.fm_set_volume(fm_ch, bk_program, clamped);
+    module.fm_set_volume(fm_ch, *tone_, clamped);
     volume              = vol;
     last_fm_trem_atten_ = trem_atten;
 }
@@ -175,9 +207,9 @@ void NoteVoice::ApplyPitch(const ChannelEffects& fx, int16_t vib_cents, bool all
 
 #if ENABLE_COARSE_TUNE == 1
     // coarse_tune エフェクト適用後の値（以降 adjusted_key として PB 計算に使用）
-    const int adjusted_key = Voice::key + fx.coarse_tune;
+    const int adjusted_key = ApplyNoteOffset(Voice::key + fx.coarse_tune, FmToneNoteOffset(*tone_));
 #else
-    const int adjusted_key = Voice::key;
+    const int adjusted_key = ApplyNoteOffset(Voice::key, FmToneNoteOffset(*tone_));
 #endif
     const uint8_t pbs = fx.pbs;
     const int16_t pbv = fx.pbv;

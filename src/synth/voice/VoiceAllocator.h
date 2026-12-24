@@ -77,6 +77,11 @@ public:
     Voice* AllocateVoice(int channel, int mid, bool type);
 
     /**
+     * @brief すべての Voice に、読み込んだ音色への参照を手放させる
+     */
+    void DetachTones();
+
+    /**
      * @brief Voiceを解放する
      * @details MIDI Channelに割り当て済みのVoiceを解放し、全Voiceをリセットする
      */

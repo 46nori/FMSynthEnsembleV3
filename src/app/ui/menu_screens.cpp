@@ -19,6 +19,7 @@
 #include "menu_context.h"
 #include "screen_settings.h"
 #include "screen_system_info.h"
+#include "screen_tone.h"
 #include "screen_volume.h"
 
 #if BUILD_SD_CARD
@@ -30,6 +31,7 @@ namespace AppUi {
 namespace {
 
 MenuScreen* g_rootScreen = nullptr;
+MenuScreen* g_toneSetScreen = nullptr;  // ItemSubMenuがポインタ変数への参照を保持する
 
 #if BUILD_SD_CARD
 void OnNowPlaying() {
@@ -48,6 +50,8 @@ MenuScreen* BuildRootScreen(const InfoScreenTaskContext& ctx) {
     MenuScreen*& settingsScreen =
         BuildSettingsScreen(ctx, BuildVolumeScreen(), BuildSystemInfoScreen(ctx));
 
+    g_toneSetScreen = BuildToneSetScreen();
+
 #if BUILD_SD_CARD
     const SmfScreens smf = BuildSmfScreens();
     g_rootScreen = new MenuScreen(std::vector<MenuItem*>{
@@ -55,6 +59,7 @@ MenuScreen* BuildRootScreen(const InfoScreenTaskContext& ctx) {
         ITEM_SUBMENU("Play SMF", smf.playSmf),
         ITEM_SUBMENU("Playlist", smf.playlist),
         ITEM_SUBMENU("Play Options", smf.playOptions),
+        ITEM_SUBMENU("Tone Set", g_toneSetScreen),
         ITEM_SUBMENU("Settings", settingsScreen),
     });
 #else
@@ -67,6 +72,7 @@ MenuScreen* BuildRootScreen(const InfoScreenTaskContext& ctx) {
     g_rootScreen = new MenuScreen(std::vector<MenuItem*>{
         ITEM_SUBMENU("Play SMF", g_playSmfDisabledScreen),
         ITEM_SUBMENU("Playlist", g_playlistDisabledScreen),
+        ITEM_SUBMENU("Tone Set", g_toneSetScreen),
         ITEM_SUBMENU("Settings", settingsScreen),
     });
 #endif
@@ -92,6 +98,7 @@ void SyncAfterInput() {
 #if BUILD_SD_CARD
     SyncSmf();
 #endif
+    SyncToneSet();
     SyncSystemInfo();
 }
 

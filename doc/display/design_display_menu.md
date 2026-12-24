@@ -242,20 +242,21 @@ src/app/
     ├── screen_settings.h/cpp       # Settings画面（LED Mode / RhythmVol）
     ├── screen_volume.h/cpp         # Volume画面
     ├── screen_system_info.h/cpp    # System Info画面
+    ├── screen_tone.h/cpp           # Tone Set画面
     ├── screen_smf.h/cpp            # Play SMF / Playlist / Play Options / Transport（BUILD_SD_CARD=ON時のみ）
     ├── level_widgets.h             # RealtimeLevelWidget / VolumeDbWidget / VolumeOffsetWidget / RhythmLevelWidget / VolumeItem
     ├── tempo_widgets.h             # TempoPercentWidget / TempoScaleWidget
     └── joystick_input_adapter.h/cpp
 ```
 
-**画面モジュールの分け方**: 画面定義は、互いに独立な関心事（機器設定、音量、システム情報、SMF再生）ごとに`screen_*.cpp`へ分ける。各モジュールは、起動時に1回呼ぶ構築関数（`BuildXxxScreen()`）と、毎周期呼ぶ同期関数（`SyncXxx()`）を公開する。`SyncXxx()`は、自分の画面が表示中かどうかの判定と再描画までを自分で行う。`menu_screens.cpp`は各画面を組み立ててHome画面にぶら下げ、同期関数を入力処理の前後に振り分けるだけで、`InfoScreenTask`が使うのは`BuildRootScreen()`・`SetMenu()`・`SyncBeforeInput()`・`SyncAfterInput()`の4つに限る。
+**画面モジュールの分け方**: 画面定義は、互いに独立な関心事（機器設定、音量、システム情報、音色セット、SMF再生）ごとに`screen_*.cpp`へ分ける。各モジュールは、起動時に1回呼ぶ構築関数（`BuildXxxScreen()`）と、毎周期呼ぶ同期関数（`SyncXxx()`）を公開する。`SyncXxx()`は、自分の画面が表示中かどうかの判定と再描画までを自分で行う。`menu_screens.cpp`は各画面を組み立ててHome画面にぶら下げ、同期関数を入力処理の前後に振り分けるだけで、`InfoScreenTask`が使うのは`BuildRootScreen()`・`SetMenu()`・`SyncBeforeInput()`・`SyncAfterInput()`の4つに限る。
 
 同期を入力処理（`JoystickInputAdapter::observe()`）の前後に分けるのは、順序に意味があるため。
 
 | 関数 | 呼ぶ位置 | 呼び出す同期関数 | 理由 |
 |---|---|---|---|
 | `SyncBeforeInput()` | 入力処理の前 | `SyncSettings()`・`SyncVolume()` | デバッガなどによる変更を取り込んだ値から編集を始めるため |
-| `SyncAfterInput()` | 入力処理の後 | `SyncSmf()`・`SyncSystemInfo()` | 入力で起きた画面遷移（Transport画面への出入りなど）を同じ周期の判定に含めるため |
+| `SyncAfterInput()` | 入力処理の後 | `SyncSmf()`・`SyncToneSet()`・`SyncSystemInfo()` | 入力で起きた画面遷移（Transport画面への出入りなど）を同じ周期の判定に含めるため |
 
 ```mermaid
 flowchart TD
@@ -263,11 +264,13 @@ flowchart TD
     Root --> Settings["screen_settings"]
     Root --> Volume["screen_volume"]
     Root --> SysInfo["screen_system_info"]
+    Root --> Tone["screen_tone"]
     Root -->|"BUILD_SD_CARD=ON"| Smf["screen_smf"]
     Root --> Ctx["menu_context"]
     Settings --> Ctx
     Volume --> Ctx
     SysInfo --> Ctx
+    Tone --> Ctx
     Smf --> Ctx
 ```
 
@@ -283,12 +286,12 @@ LcdMenuのコールバック（`ItemCommand`の`void(*)()`、Widgetの`onChange`
 
 `Platform::kDisplayRows`（4行）のうち行0をステータス行とし、LcdMenuには残り3行（`maxRows=3`）だけを使わせる。行のずらしは`LcdCharacterDisplayAdapter`が持つ（[4章](#4-ディスプレイ側-characterdisplayinterfaceアダプタ)）。行0はLcdMenuの描画サイクルと独立に、`InfoScreenTask`が`Platform::DisplayWrite`で直接更新する。メニューの表示行数は3行になる。LcdMenuの`renderer.updateTimer()`（無操作で全画面を消す機能）は、ステータス行まで消えてしまうため使わない。
 
-`InfoScreen::NotifyPlay` / `NotifyTrackStart` / `NotifyStop` / `NotifyError`は他タスクから呼ばれ、メールボックスと`xTaskNotifyGive()`で`InfoScreenTask`に渡す。`NotifyPlay`は演奏イベントごとに呼んでよく、「最初の1件だけ伝える」重複排除（`gPerformanceActive`）は`InfoScreen`内部で行う。ただし曲名を伴う呼び出しはゲートに関わらず常に伝える（曲名がNoteOnより後に判明する場合がある）。
+`InfoScreen::NotifyPlay` / `NotifyTrackStart` / `NotifyStop` / `NotifyError` / `NotifyMessage`は他タスクから呼ばれ、メールボックスと`xTaskNotifyGive()`で`InfoScreenTask`に渡す。`NotifyPlay`は演奏イベントごとに呼んでよく、「最初の1件だけ伝える」重複排除（`gPerformanceActive`）は`InfoScreen`内部で行う。ただし曲名を伴う呼び出しはゲートに関わらず常に伝える（曲名がNoteOnより後に判明する場合がある）。
 
 | 状態 | 行0の表示 | 終了条件 |
 |---|---|---|
 | Play | 曲名（未確定なら`Playing`） | `NotifyStop`（SMF再生セッションの終了）、または演奏イベントが5秒途絶（Timeout） |
-| Error | `NotifyError`のメッセージ | 5秒経過（Timeoutと同じ仕組み） |
+| Error | `NotifyError` / `NotifyMessage`のメッセージ | 5秒経過（Timeoutと同じ仕組み） |
 | MIDI Reset | `MIDI Reset` | 2秒経過 |
 | なし | Home画面ではタイトル表示、Home以外では空白 | - |
 
@@ -309,6 +312,16 @@ LcdMenuのコールバック（`ItemCommand`の`void(*)()`、Widgetの`onChange`
 | トラック数超過 | `SD: too many trk` |
 | 再生中のI/Oエラー・パーサー内部エラー | `SD: I/O error` |
 
+音色セットの切り替えは`InfoScreen::NotifyMessage`で、エラー表示と同じ扱い（5秒で消える）の表示を出す。
+
+| 状況 | 表示 |
+|---|---|
+| 読み込み中 | `Loading tones...` |
+| 切り替え完了 | `Tone: ` + ファイル名（拡張子なし）、内蔵は`Tone: Built-in` |
+| 指定した音色セットが無い | `Tone: not found` |
+| 音源エンジンが応答しない | `Tone: busy` |
+| 読み込みに失敗 | `Tone: load failed` |
+
 ### 7.2 初期メニュー構成
 
 ```mermaid
@@ -317,6 +330,7 @@ flowchart TD
     Root --> PlaySmf["Play SMF"]
     Root --> Playlist["Playlist"]
     Root --> PlayOptions["Play Options"]
+    Root --> ToneSet["Tone Set"]
     Root --> Settings["Settings"]
 
     subgraph PlayOptionsItems["Play Optionsの項目"]
@@ -354,6 +368,7 @@ flowchart TD
 | **Playlist** | `Platform::ForEachPlaylistFile()`で列挙した`playlist`フォルダ内のファイルを名前昇順で並べる。PUSHで`SmfPlayer::RequestPlayPlaylist(position)`を呼び、Transport画面へ移る。フォルダが無い、または空のときは`(no files)` |
 | **Now Playing** | 再生中（`Playing`/`Paused`）なら Transport 画面へ直接移る（`OpenNowPlaying()`）。`Idle` のときは何もしない |
 | **Play Options** | `Repeat`（`ItemCommand`: Off/1/Loop）・`Shuffle`（`ItemCommand`: Off/On）・`Playback`（`ItemCommand`: Single/Cont.）・`Tempo`（`VolumeItem`: 曲開始時の既定テンポ倍率）の再生制御設定 |
+| **Tone Set** | `Built-in` と `tone` フォルダの `.wopn`（拡張子は表示しない）を`ItemCommand`で並べる。使用中のものに`*`を付ける。PUSHで`SmfPlayer::RequestSelectToneSet(position)`を呼ぶ（[design_tone_bank.md](../synth/design_tone_bank.md#3-音色セットの選択と読み込み)）。`BUILD_SD_CARD=OFF`では`Built-in`だけ |
 | **Transport** | `Pause`/`Resume`・`Stop`・`Next`・`Prev`・`Tempo`。曲を選んだときに移り、再生が終わると元の一覧へ戻る |
 | **Settings** | `LED Mode`（`ItemToggle`、[7.3節](#73-led表示モード切替settings--led-mode)）・`RhythmVol`（`VolumeItem`、[7.5節](#75-リズム音量補正settings--rhythmvol)）・`Volume`（[7.4節](#74-音量調整settings--volume)）・`System Info`（`ItemLabel`） |
 | **Volume** | 先頭にミキサー出力のオフセットを調整する`OutOffset`行、続いてNJU72343の全16CHを1行1CHで並べ、`PUSH`で編集モードに入り0.5dB単位（Mute含む）で個別調整する読み取り/書き込み画面。常時ミュート対象CHは表示のみで編集不可（[7.4節](#74-音量調整settings--volume)） |

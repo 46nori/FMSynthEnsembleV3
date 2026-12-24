@@ -82,12 +82,12 @@ USBライブ入力の取りこぼしを最優先に防ぎつつ、SDカードの
 
 | 項目 | 内容 |
 |---|---|
-| SDカードアクセス | `Platform::`経由（`SmfSdByteSource`、[7.1](#71-レイヤ配置)）でのファイルオープン・ディレクトリ列挙・ストリーミング読み込み。**SDボリュームへの実アクセスを要求するのはこのタスクに一元化する**（[4.3](#43-fatfsアクセスの一元化とff_fs_reentrant) 参照）。FatFs APIそのものは直接呼ばない |
+| SDカードアクセス | `Platform::`経由（`SmfSdByteSource`、[7.1](#71-レイヤ配置)）でのファイルオープン・ディレクトリ列挙・ストリーミング読み込み。**SDボリュームへの実アクセスを要求するのはこのタスクに一元化する**（[4.3](#43-fatfsアクセスの一元化とff_fs_reentrant) 参照）。FatFs APIそのものは直接呼ばない。FM 音色の WOPN の一覧と読み込みもこのタスクで行う（[design_tone_bank.md](../synth/design_tone_bank.md)） |
 | SMFフォーマット解釈 | `MThd`/`MTrk` チャンク読み取り、可変長数値（VLQ）のdelta-timeデコード、メタイベント（Tempo, End of Track, Track Name）の解釈 |
 | タイミングスケジューリング | delta-time × 現在のtempoをµsに変換し（テンポ倍率で割る。[design_smf_playback.md 6.4](design_smf_playback.md#64-テンポ倍率)）、実時間で発火する。Format 1（複数トラック）は次イベント時刻が最も早いトラックから順にマージする |
 | チャンネルメッセージのバイトストリーム化 | メタイベントを除いた生のMIDIチャンネルメッセージ（ランニングステータス込み）を `MidiStreamAssembler::PushByte()` に投入する。**MIDIバイト列の意味解釈は既存の `MidiParser`/`MidiController` に委譲し、SMF側で独自に再実装しない**（Single Parse Ruleの趣旨を踏襲） |
 | IPC投入 | USB 経路と共通の sink（`MidiIpcStreamSink`）経由で `MidiIpcSendMidiEvent()` を呼び出し、`gMidiQueue` へ送信する。タイムスタンプ付与のタイミングもUSB経路と同じ（`sink.OnMidiEvent` 内で `time_us_64()` を取得） |
-| 再生制御 | DebuggerとLCDメニューからの Play/Stop/Pause/Resume/Next/Prev/Ls/Mount などを受け付ける（[4](#4-debugger--smfplayertask-制御)、[design_smf_playback.md](design_smf_playback.md#3-コマンドと状態の公開)）。どちらも同じ `SmfPlayer::Request*()` を使う |
+| 再生制御 | DebuggerとLCDメニューからの Play/Stop/Pause/Resume/Next/Prev/Ls/Mount と音色セットの選択などを受け付ける（[4](#4-debugger--smfplayertask-制御)、[design_smf_playback.md](design_smf_playback.md#3-コマンドと状態の公開)）。どちらも同じ `SmfPlayer::Request*()` を使う |
 | LCDへの通知 | 再生開始・曲名確定・終了・SDカードアクセスのエラーを、`InfoScreen::NotifyPlay` / `NotifyStop` / `NotifyError` でLCDのステータス行に通知する（`BUILD_I2C_DISPLAY=ON`時。[design_display_menu.md](../display/design_display_menu.md#71-演奏状態の表示)） |
 
 非責務は既存タスクと同様、FMレジスタへの直接書き込み・Voice Allocator操作・`MidiProcessor::Exec` の直接呼び出し（すべてCore1の専管）、USBスタック操作、Panel制御。
@@ -104,12 +104,12 @@ DebuggerTaskとSmfPlayerTaskは同一Core（Core0）上の別タスクとする�
 
 ```cpp
 enum class SmfCommand : uint8_t {
-    Play, PlayPlaylist, Stop, Pause, Resume, Next, Prev, SetRepeat, SetShuffle, SetPlaybackMode, SetTempoScale, SetDefaultTempoScale, Ls, Mount
+    Play, PlayPlaylist, Stop, Pause, Resume, Next, Prev, SetRepeat, SetShuffle, SetPlaybackMode, SetTempoScale, SetDefaultTempoScale, Ls, Mount, SelectToneSet, ToneList
 };
 
 struct SmfCommandMessage {
     SmfCommand type;
-    uint16_t   arg;  // Play/PlayPlaylist: 位置、SetRepeat: リピートモード、SetShuffle: 0/1、SetTempoScale/SetDefaultTempoScale: %
+    uint16_t   arg;  // Play/PlayPlaylist: 位置、SetRepeat: リピートモード、SetShuffle: 0/1、SetTempoScale/SetDefaultTempoScale: %、SelectToneSet: 位置
 };
 ```
 

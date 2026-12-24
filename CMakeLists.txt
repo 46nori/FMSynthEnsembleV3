@@ -128,7 +128,7 @@ add_executable(FMSynthEnsembleV3
     src/app/midi_panel_task.cpp
 )
 if(BUILD_SD_CARD)
-    target_sources(FMSynthEnsembleV3 PRIVATE src/app/smf_player_task.cpp)
+    target_sources(FMSynthEnsembleV3 PRIVATE src/app/smf_player_task.cpp src/app/tone_bank_loader.cpp)
 endif()
 if(BUILD_I2C_DISPLAY)
     target_sources(FMSynthEnsembleV3 PRIVATE
@@ -138,6 +138,7 @@ if(BUILD_I2C_DISPLAY)
         src/app/ui/screen_settings.cpp
         src/app/ui/screen_volume.cpp
         src/app/ui/screen_system_info.cpp
+        src/app/ui/screen_tone.cpp
         src/app/ui/joystick_input_adapter.cpp
     )
     if(BUILD_SD_CARD)

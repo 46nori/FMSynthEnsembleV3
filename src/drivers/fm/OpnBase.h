@@ -9,6 +9,7 @@
 #include <memory>
 
 #include "OpnFeatures.h"
+#include "tone/FmTone.h"
 #include "opn_piolib.h"
 
 // Enable Total level equalization (TL Trim)
@@ -91,20 +92,18 @@ public:
     void fm_set_algorithm(uint8_t ch, uint8_t fb, uint8_t alg);
 
     /**
-     * @brief Set FM tone by Tone number
-     * @param [in] ch : Channel number (0- ) 
-     * @param [in] no : Tone number (0-127)
-     * @note Note is set to 0 if no is out of range
+     * @brief Set FM tone
+     * @param [in] ch   : Channel number (0- )
+     * @param [in] tone : Tone
      */
-    void fm_set_tone(uint8_t ch, int no);
+    void fm_set_tone(uint8_t ch, const FmTone& tone);
 
     /**
-     * @brief Set FM tone by binary data
-     * @param [in] ch   : Channel number (0- ) 
-     * @param [in] tone : Tone data (29bytes array)
-     * @note See fm_tone_table[][] as for the array structure 
+     * @brief Set FM tone by register values
+     * @param [in] ch   : Channel number (0- )
+     * @param [in] regs : Register values (FM_TONE_REG_BYTES, write order)
      */
-    void fm_set_tone(uint8_t ch, const uint8_t* tone);
+    void fm_set_tone(uint8_t ch, const uint8_t* regs);
 
     /**
      * @brief Set FM pitch
@@ -150,12 +149,12 @@ public:
 
     /**
      * @brief Set channel volume
-     * @param [in] ch : Channel number (0- )
-     * @param [in] no : Tone number (0-127)
-     * @param [in] tl : Additional TL attenuation steps (0-127)
-     * @note ENABLE_FM_TL_TRIM が有効な場合、fm_tl_trim[] を適用する
+     * @param [in] ch   : Channel number (0- )
+     * @param [in] tone : fm_set_tone() でセットした音色
+     * @param [in] tl   : Additional TL attenuation steps (0-127)
+     * @note ENABLE_FM_TL_TRIM が有効な場合、音色の TL 補正を適用する
      */
-    void fm_set_volume(uint8_t ch, uint8_t no, uint8_t tl);
+    void fm_set_volume(uint8_t ch, const FmTone& tone, uint8_t tl);
 
 #if ENABLE_FM_TL_TRIM
     /**
@@ -371,8 +370,4 @@ public:
     static constexpr int MAXNUM_OCT       = 7;
     static constexpr int MAXNUM_FM_PITCH  = sizeof(fm_pitch_table) / sizeof(uint16_t) - 1;
     static constexpr int MAXNUM_SSG_PITCH = sizeof(ssg_pitch_table) / sizeof(uint16_t) - 1;
-
-/* FM tone parameter table */
-#include "tone/tone_table.inc"
-    static constexpr int MAXNUM_FM_TONE = sizeof(fm_tone_table) / sizeof(fm_tone_table[0]);
 };

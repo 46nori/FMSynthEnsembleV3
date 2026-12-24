@@ -126,7 +126,7 @@ void FreeRtosSampleTask(void* param) {
                             dock, kFmCh, access.label);
                 io->set_port_direction(true, false);  // IOA=output, IOB=input
                 io->write_port_a(kBlankPortA);
-                module->fm_set_tone(kFmCh, kToneDefault);
+                module->fm_set_tone(kFmCh, FmBuiltinTone(kToneDefault));
                 module->fm_set_output_lr(kFmCh, 0xc0);
 
                 for (uint32_t pass = 0; pass < kPassesPerStage; ++pass) {
