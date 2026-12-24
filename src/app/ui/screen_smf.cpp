@@ -146,21 +146,66 @@ constexpr std::array<void (*)(), sizeof...(Is)> MakePlaylistCallbacks(std::index
 constexpr auto kPlaylistCallbacks =
     MakePlaylistCallbacks(std::make_index_sequence<static_cast<std::size_t>(kMaxPlaylistFiles)>{});
 
-// 列挙済みのファイル名から、ファイルごとに1行のItemCommandを並べた一覧を作る。
+// 起動時にSDカードを読めなかったときに、一覧の代わりに出す項目
+constexpr const char* kRescanLabel   = "Push to rescan";
+constexpr const char* kScanningLabel = "Reading...";
+bool g_rescanRequested = false;
+
+// 項目の処理中に自分の画面の項目を入れ替えられないので、依頼だけを残し、RescanSdCard()で読み直す
+void OnRescan() {
+    MenuScreen* screen = CurrentMenu()->getScreen();
+    screen->getItemAt(screen->getCursor())->setText(kScanningLabel);
+    CurrentMenu()->refresh();
+    g_rescanRequested = true;
+}
+
+// 列挙済みのファイル名から、ファイルごとに1行のItemCommandを並べて画面の中身を入れ替える。
 // ラベル=ファイル名のみのため、ItemList（ラベル+値を1行で共有する方式）よりファイル名の
 // 表示幅が広く取れる。
+// 選べない項目（ItemLabel）だけの画面は、LcdMenu::setScreen()で開いても描画されない。
+// ファイルがないときの表示は、押しても何も起きないBasicItemにする。
 template <std::size_t N>
-MenuScreen* BuildFileListScreen(char (*names)[kSmfNameLen + 1], int count,
-                                const std::array<void (*)(), N>& callbacks) {
-    std::vector<MenuItem*> items;
-    items.reserve(count > 0 ? count : 1);
+void FillFileListScreen(MenuScreen* screen, char (*names)[kSmfNameLen + 1], int count,
+                        const std::array<void (*)(), N>& callbacks, bool cardReady) {
+    while (screen->size() > 0) {
+        MenuItem* item = screen->getItemAt(static_cast<uint8_t>(screen->size() - 1));
+        screen->removeLastItem();
+        delete item;
+    }
+    if (!cardReady) {
+        screen->addItem(ITEM_LABEL("SD card not ready"));
+        screen->addItem(ITEM_COMMAND(kRescanLabel, &OnRescan));
+        return;
+    }
     for (int i = 0; i < count; ++i) {
-        items.push_back(ITEM_COMMAND(names[i], callbacks[i]));
+        screen->addItem(ITEM_COMMAND(names[i], callbacks[i]));
     }
     if (count == 0) {
-        items.push_back(new ItemLabel("(no files)"));
+        screen->addItem(ITEM_BASIC("(no files)"));
     }
-    return new MenuScreen(items);
+}
+
+// SDカードを走査し、Play SMFとPlaylistの一覧を作る。カードを読めなければfalse
+bool LoadFileLists() {
+    SmfListContext smfCtx;
+    smfCtx.max = kMaxSmfFiles;
+    smfCtx.names = g_smfFileNames;
+    const bool scanned = SmfPlayer::ListFiles(SmfPlayer::FileList::All, &CollectSmfFile, &smfCtx);
+    // 走査の途中で失敗しても、見つかったファイルは並べる
+    const bool cardReady = scanned || smfCtx.count > 0;
+
+    SmfListContext playlistCtx;
+    playlistCtx.max = kMaxPlaylistFiles;
+    playlistCtx.names = g_playlistFileNames;
+    if (cardReady) {
+        // フォルダがないときも失敗するので、結果は見ない
+        SmfPlayer::ListFiles(SmfPlayer::FileList::Playlist, &CollectSmfFile, &playlistCtx);
+    }
+
+    FillFileListScreen(g_playSmfScreen, g_smfFileNames, smfCtx.count, kPlaySmfCallbacks, cardReady);
+    FillFileListScreen(g_playlistScreen, g_playlistFileNames, playlistCtx.count, kPlaylistCallbacks,
+                       cardReady);
+    return cardReady;
 }
 
 // ---------------------------------------------------------------------------
@@ -256,18 +301,9 @@ SmfScreens BuildSmfScreens() {
     // --- Play SMF / Playlist ---
     // PUSHで再生を始め、Transport画面へ移る。範囲は、選んだ一覧（Play SMF=全曲、
     // Playlist=playlistフォルダ内）で決まる。
-    SmfListContext smfCtx;
-    smfCtx.max = kMaxSmfFiles;
-    smfCtx.names = g_smfFileNames;
-    SmfPlayer::ListFiles(SmfPlayer::FileList::All, &CollectSmfFile, &smfCtx);
-    g_playSmfScreen = BuildFileListScreen(g_smfFileNames, smfCtx.count, kPlaySmfCallbacks);
-
-    SmfListContext playlistCtx;
-    playlistCtx.max = kMaxPlaylistFiles;
-    playlistCtx.names = g_playlistFileNames;
-    SmfPlayer::ListFiles(SmfPlayer::FileList::Playlist, &CollectSmfFile, &playlistCtx);
-    g_playlistScreen =
-        BuildFileListScreen(g_playlistFileNames, playlistCtx.count, kPlaylistCallbacks);
+    g_playSmfScreen = new MenuScreen();
+    g_playlistScreen = new MenuScreen();
+    LoadFileLists();
 
     // --- Play Options（再生制御: Repeat / Shuffle / Playback Mode / 既定テンポ倍率） ---
     g_repeatItem = ITEM_COMMAND(kRepeatLabels[0], &OnRepeatCycle);
@@ -299,6 +335,21 @@ void OpenNowPlaying(MenuScreen* from) {
     if (SmfPlayer::GetStatus().state != SmfPlayer::State::Idle) {
         OpenTransport(from);
     }
+}
+
+bool RescanSdCard() {
+    if (!g_rescanRequested) {
+        return false;
+    }
+    g_rescanRequested = false;
+    const bool cardReady = LoadFileLists();
+    // 開き直して、カーソルを先頭に戻す
+    for (MenuScreen* screen : {g_playSmfScreen, g_playlistScreen}) {
+        if (IsShowing(screen)) {
+            CurrentMenu()->setScreen(screen);
+        }
+    }
+    return cardReady;
 }
 
 void SyncSmf() {

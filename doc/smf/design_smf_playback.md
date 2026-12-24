@@ -306,7 +306,7 @@ flowchart TD
 | 画面 | 内容 |
 |---|---|
 | **Play SMF** | SD上の全ファイルを1行ずつ並べる。曲をPUSHすると`Play(位置)`で再生を始め、Transport 画面へ移る |
-| **Playlist** | `playlist`フォルダ内のファイルを名前昇順で1行ずつ並べる。曲をPUSHすると`PlayPlaylist(位置)`で再生を始め、Transport 画面へ移る。フォルダが無い、または空なら`(no files)`を表示する |
+| **Playlist** | `playlist`フォルダ内のファイルを名前昇順で1行ずつ並べる。曲をPUSHすると`PlayPlaylist(位置)`で再生を始め、Transport 画面へ移る。フォルダが無い、または空なら`(no files)`を表示する。起動時に SD カードを読めなかったときの表示は [design_display_menu.md 7.2](../display/design_display_menu.md#72-初期メニュー構成) |
 | **Now Playing** | 再生中（`Playing`/`Paused`）なら Transport 画面へ直接移る。`Idle` のときは何もしない |
 | **Play Options** | `Repeat`・`Shuffle`・`Playback`・`Tempo`（再生制御の設定） |
 | **Tone Set** | 音色セットの選択（[design_display_menu.md](../display/design_display_menu.md#72-初期メニュー構成)） |
@@ -350,10 +350,10 @@ Home は6項目で、先頭3行が表示され、DOWNで Play Options / Tone Set
 
 - **`Playlist`の上限**: 64件、ファイル名は63バイトまで。作業表は約4KBの静的領域で、`ForEachPlaylistFile`の呼び出しごとにフォルダを読み直して並べ替える。この上限を超えるファイルは一覧・再生の対象にならない。
 - **Transport 画面の自動復帰**: 曲を選んだ直後は再生状態がまだ公開されていないため、再生中の状態を一度観測するまで、または5秒経つまでは`Idle`でも一覧へ戻らない。全曲が再生不能なときは、5秒後に一覧へ戻る。
-- **`ForEachPlaylistFile`の同時呼び出し**: 内部の作業表を共有するため、同時に複数の呼び出しはできない。呼び出すのは`SmfPlayerTask`だけで、起動時のメニュー構築も`SmfPlayer::ListFiles()`でこのタスクに走査を頼む（`ForEachSmfFile`と同じ扱い。[design_smf_player.md 4.3](design_smf_player.md#43-fatfsアクセスの一元化とff_fs_reentrant)）。
+- **`ForEachPlaylistFile`の同時呼び出し**: 内部の作業表を共有するため、同時に複数の呼び出しはできない。呼び出すのは`SmfPlayerTask`だけで、メニューの一覧の作成も`SmfPlayer::ListFiles()`でこのタスクに走査を頼む（`ForEachSmfFile`と同じ扱い。[design_smf_player.md 4.3](design_smf_player.md#43-fatfsアクセスの一元化とff_fs_reentrant)）。
 - **`All`の曲間の空き**: 位置からパスへの解決に毎回SDの再帰走査が入るため、ファイル数が多いほど曲間の空きが長くなる。`Playlist`は1階層の走査で済む。
 - **`All`と`Playlist`の重複**: `playlist`フォルダ内のファイルは`All`にも含まれる。`All`のシャッフルでは`playlist`フォルダ内の曲も対象になる。
-- **一覧は起動時のスナップショット**: LCDの Play SMF・Playlist の一覧は起動時に1回だけ走査して作る（[design_display_menu.md 7.2](../display/design_display_menu.md#72-初期メニュー構成)）。SDカードを差し替えたときは、電源の入れ直しで一覧が更新される。セッションの位置は再生のたびに走査で解決するため、一覧と実際のファイルがずれると、意図しない曲を再生することがある。
+- **一覧は起動時のスナップショット**: LCDの Play SMF・Playlist の一覧は起動時に走査して作る。起動時にカードを読めなかったときだけ、後から読み直せる（[design_display_menu.md 7.2](../display/design_display_menu.md#72-初期メニュー構成)）。別のSDカードに差し替えたときや、カードの内容を変えたときは、電源の入れ直しで一覧が更新される。セッションの位置は再生のたびに走査で解決するため、一覧と実際のファイルがずれると、意図しない曲を再生することがある。
 - **Prev**: 曲の先頭へ戻る動作は無い。Repeat=Off で順序の先頭にいるときの Prev は、現在の曲を最初から再生し直す。
 - **テンポ倍率の刻み**: UIは5%刻み。`SetTempoScale`自体は範囲内の任意の整数%を受け付ける。
 - **モードの永続化**: しない。電源投入のたびに Repeat=Off、Shuffle=Off、PlaybackMode=Single、既定テンポ倍率=100% から始まる。

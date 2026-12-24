@@ -143,8 +143,8 @@ FATFS g_sd_fatfs;
 /**
  * @brief f_mount()を強制マウントで（再）実行する
  * @details hw_config.cの配線にCard Detectピンがないため、カード抜去はハードウェア的に
- *          検知できない。抜去後の復帰は、実際にI/Oが
- *          失敗した時点でこの関数を呼び直すリアクティブな再マウントに委ねる。
+ *          検知できない。抜去後の復帰は、走査の前の応答の確認（EnsureSdCardReady()）か
+ *          I/Oの失敗を受けて、この関数を呼び直すことで行う。
  *
  *          sd_card_spi_init()（no-OS-FatFS-SD-SDIO-SPI-RPi-Pico）は状態フラグ
  *          STA_NOINITがクリアされたままだと「既に初期化済み」とみなしてカードの
@@ -275,12 +275,20 @@ void Initialize() {
 #if BUILD_SD_CARD
 /**
  * @brief SDカードの再マウントを試みる
- * @details カード抜去後の復帰用。SmfSdByteSource/ForEachSmfFile がFatFsのI/Oエラー
+ * @details カード抜去後の復帰用。SmfSdByteSourceがFatFsのI/Oエラー
  *          （FR_DISK_ERR/FR_NOT_READY）を検出した際、または`mount`コマンドから呼ぶ。
  *          呼び出しはSmfPlayerTaskに一元化する（他タスクから直接呼ばない）。
  * @return 成功すればtrue
  */
 bool RemountSdCard() {
+    return MountSdCard();
+}
+
+bool EnsureSdCardReady() {
+    sd_card_t* card = sd_get_by_num(0);
+    if (card != nullptr && !(card->state.m_Status & STA_NOINIT) && card->sd_test_com(card)) {
+        return true;
+    }
     return MountSdCard();
 }
 #endif

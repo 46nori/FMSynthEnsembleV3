@@ -23,7 +23,8 @@ const char* FileNameOf(const char* path);
 
 /**
  * @brief SDカードのルートから再帰的に .mid/.midi/.smf ファイルを走査する
- * @details `Ls`はvisitorで直接標準出力へ列挙し、`Play <index>`は目的のインデックスに
+ * @details 名前が`.`で始まるフォルダは辿らない。
+ *          `Ls`はvisitorで直接標準出力へ列挙し、`Play <index>`は目的のインデックスに
  *          到達したらパスを控えて走査を打ち切る、という形でどちらもこの1つの関数を使う。
  *          インデックスはキャッシュせず、Playのたびにこの走査をやり直す。
  *          FatFsと静的な作業表を使うので、SmfPlayerTaskだけが呼ぶ。

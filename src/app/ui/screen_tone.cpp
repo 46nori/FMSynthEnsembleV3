@@ -117,17 +117,24 @@ bool CollectToneFile(void* /*context*/, const char* path) {
 
 MenuScreen* BuildToneSetScreen() {
     std::vector<MenuItem*> items;
-    items.reserve(kMaxItems);
+    items.reserve(kFixedItems);
     AddFixedItems(items);
+    g_screen = new MenuScreen(items);
+    LoadToneFiles();
+    return g_screen;
+}
+
+void LoadToneFiles() {
 #if BUILD_SD_CARD
+    if (g_count > kFixedItems) {
+        return;
+    }
     SmfPlayer::ListFiles(SmfPlayer::FileList::Tone, &CollectToneFile, nullptr);
     for (int i = kFixedItems; i < g_count; ++i) {
         g_items[i] = ITEM_COMMAND(g_labels[i], kSelectCallbacks[i]);
-        items.push_back(g_items[i]);
+        g_screen->addItem(g_items[i]);
     }
 #endif
-    g_screen = new MenuScreen(items);
-    return g_screen;
 }
 
 void SyncToneSet() {

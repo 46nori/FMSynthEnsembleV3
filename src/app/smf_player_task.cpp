@@ -273,8 +273,8 @@ public:
         }
     }
 
-    // SDカード抜き挿し後の手動復帰用。ForEachSmfFile/OpenAtのリアクティブな
-    // 再マウントで通常は不要だが、明示的に成否を確認したい場合に使う
+    // SDカード抜き挿し後の手動復帰用。走査とOpenAtが自動で再マウントするので
+    // 通常は不要だが、明示的に成否を確認したい場合に使う
     void HandleMount() {
         if (Platform::RemountSdCard()) {
             std::printf("smf: SD card mounted\n");

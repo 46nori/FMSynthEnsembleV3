@@ -11,7 +11,6 @@
 
 #include "ff.h"
 #include "init.h"
-#include "sd_card_error.h"
 
 namespace Platform {
 
@@ -109,6 +108,11 @@ bool VisitDirectory(const char* dir_path, SmfFileVisitor visitor, void* context,
         }
 
         if (fno.fattrib & AM_DIR) {
+            // 隠しフォルダは辿らない。macOSで消した曲がゴミ箱（.Trashes）に残っていると、
+            // 一覧に出てしまう
+            if (fno.fname[0] == '.') {
+                continue;
+            }
             if (!VisitDirectory(child_path, visitor, context, depth + 1, stop)) {
                 success = false;
                 break;
@@ -178,23 +182,9 @@ void InsertPlaylistName(const char* name, int* count) {
 }  // namespace
 
 bool ForEachSmfFile(SmfFileVisitor visitor, void* context) {
-    DIR root;
-    FRESULT fr = f_opendir(&root, "0:");
-    if (fr != FR_OK) {
-        // カードの抜き挿しでマウントが失われた可能性があるため、1度だけ
-        // 再マウントを試みてから再挑戦する
-        if (!IndicatesCardNotReady(fr) || !RemountSdCard()) {
-            return false;
-        }
-        fr = f_opendir(&root, "0:");
-        if (fr != FR_OK) {
-            return false;
-        }
-    }
-    if (f_closedir(&root) != FR_OK) {
+    if (!EnsureSdCardReady()) {
         return false;
     }
-
     bool stop = false;
     return VisitDirectory("0:", visitor, context, 0, &stop);
 }
@@ -204,17 +194,8 @@ namespace {
 // directory直下のacceptを満たすファイルを、名前の昇順で訪問する
 bool ForEachSortedFile(const char* directory, bool (*accept)(const char*), SmfFileVisitor visitor,
                        void* context) {
-    FRESULT fr = f_opendir(&g_playlist_dir, directory);
-    if (fr != FR_OK) {
-        // フォルダが無い(FR_NO_PATH等)場合は再マウントしても変わらない。
-        // カード未準備のときだけ、ForEachSmfFileと同様に1度だけ再マウントを試みる
-        if (!IndicatesCardNotReady(fr) || !RemountSdCard()) {
-            return false;
-        }
-        fr = f_opendir(&g_playlist_dir, directory);
-        if (fr != FR_OK) {
-            return false;
-        }
+    if (!EnsureSdCardReady() || f_opendir(&g_playlist_dir, directory) != FR_OK) {
+        return false;
     }
 
     int count = 0;
