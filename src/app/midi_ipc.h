@@ -27,10 +27,36 @@ extern volatile uint16_t gLastNoteOnBitmap;     // 各チャンネルの発音�
 // MidiPanelTask はこれの変化を検出して、パネル LED の Reset 通知点滅をトリガーする。
 extern volatile uint32_t gResetPulseSeq;
 
+// 直近の Reset の内容。表示に使う
+struct ResetStatus {
+    uint8_t profile;  // MidiProfile
+    uint8_t tone;     // Reset の後に使う ROM の音色セット（ToneBank::RomSetId）か kResetToneLoaded
+    bool    held;     // ROM の音色セットを固定していて、Reset が切り替えなかった
+};
+constexpr uint8_t kResetToneLoaded = 0xff;  // ResetStatus::tone: 読み込んだ音色セットを使っている
+
+constexpr uint32_t PackResetStatus(const ResetStatus& status) {
+    return static_cast<uint32_t>(status.profile) | (static_cast<uint32_t>(status.tone) << 8) |
+           (static_cast<uint32_t>(status.held ? 1 : 0) << 16);
+}
+constexpr ResetStatus UnpackResetStatus(uint32_t packed) {
+    return {static_cast<uint8_t>(packed), static_cast<uint8_t>(packed >> 8), ((packed >> 16) & 1) != 0};
+}
+// ResetStatus を 1 語にまとめたもの。別の Reset の内容と混ざらないように、1 回で読み書きする。
+// MidiEngineTask が gResetPulseSeq を進める前に release で書き、InfoScreenTask は gResetPulseSeq の変化を見てから acquire で読む
+extern std::atomic<uint32_t> gResetStatus;
+
 // Reset が gMidiControlQueue 満杯時に消失するのを防ぐフォールバックフラグ。
 // MidiIpcSendMidiControl() が Reset のキュー送信に失敗した場合のみ true にセットされ、
 // MidiEngineTask がキューをドレインした後に確認してクリアする。
 extern std::atomic<bool> gPendingReset;
+// gPendingReset が補う Reset に、規格を宣言するものが含まれていたか（MidiProfile。0 は宣言なし）。
+// MidiEngineTask が取得とクリアを同時に行う
+extern std::atomic<uint8_t> gPendingResetProfile;
+// 最後に届いた、規格を宣言する Reset の規格（MidiProfile）。MidiIpcSendMidiControl() がキューへ入れる前に書く。
+// MidiEngineTask は規格を宣言する Reset を処理するとき、イベントの値ではなくこれを使う。キューの先頭への割り込みや
+// gPendingReset で処理の順序が届いた順と変わっても、最後に届いた規格が残る
+extern std::atomic<uint8_t> gLatestResetProfile;
 
 // MidiEngineTask が ToneBankUnload を処理するたびに +1 する。要求側はこの変化で完了を知る
 extern std::atomic<uint32_t> gToneBankUnloadSeq;

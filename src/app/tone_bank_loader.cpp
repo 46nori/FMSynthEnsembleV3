@@ -19,19 +19,7 @@
 #include "tone/ToneBank.h"
 #include "tone_bank_service.h"
 
-#if BUILD_I2C_DISPLAY
-#include "info_screen_task.h"
-#endif
-
 namespace {
-
-void Notify(const char* message) {
-#if BUILD_I2C_DISPLAY
-    InfoScreen::NotifyMessage(message);
-#else
-    (void)message;
-#endif
-}
 
 // ディレクトリを除いたファイル名
 const char* BaseName(const char* path) {
@@ -40,7 +28,7 @@ const char* BaseName(const char* path) {
 }
 
 struct FindContext {
-    uint16_t target;
+    uint16_t target;  // tone フォルダの中の順番（1 から）
     uint16_t index = 0;
     char     path[Platform::kPlaylistNameMax + 16] = {};
 };
@@ -62,7 +50,8 @@ struct PrintContext {
 bool PrintVisitor(void* context, const char* path) {
     auto* ctx = static_cast<PrintContext*>(context);
     ++ctx->index;
-    std::printf("%c%u: %s\n", ctx->index == ctx->current ? '*' : ' ', ctx->index, BaseName(path));
+    const unsigned position = kToneSetFirstFile + ctx->index - 1;
+    std::printf("%c%u: %s\n", position == ctx->current ? '*' : ' ', position, BaseName(path));
     return true;
 }
 
@@ -103,32 +92,31 @@ bool LoadToneBank(const char* path) {
 }  // namespace
 
 bool SelectToneSet(uint16_t position, void (*on_switch)(void*), void* context) {
-    FindContext found{position};
-    if (position != 0) {
-        Platform::ForEachToneFile(FindVisitor, &found);
-        if (found.path[0] == '\0') {
-            std::printf("tone: set %u not found\n", position);
-            Notify("Tone: not found");
-            return false;
-        }
-        Notify("Loading tones...");
+    if (position == kToneSetAuto) {
+        return ToneBankSelectAuto(on_switch, context);
     }
+    if (position < kToneSetFirstFile) {
+        return ToneBankSelectRomSet(static_cast<uint8_t>(position - kToneSetFirstRom), on_switch, context);
+    }
+
+    FindContext found{static_cast<uint16_t>(position - kToneSetFirstFile + 1)};
+    Platform::ForEachToneFile(FindVisitor, &found);
+    if (found.path[0] == '\0') {
+        std::printf("tone: set %u not found\n", position);
+        ToneBankNotify("Tone: not found");
+        return false;
+    }
+    ToneBankNotify("Loading tones...");
 
     if (!ToneBankBeginFileLoad()) {
         std::printf("tone: engine is busy\n");
-        Notify("Tone: busy");
+        ToneBankNotify("Tone: busy");
         return false;
     }
     on_switch(context);
 
-    if (position == 0) {
-        std::printf("tone: using built-in tones\n");
-        Notify("Tone: Built-in");
-        ToneBankEndFileLoad(0);
-        return true;
-    }
     if (!LoadToneBank(found.path)) {
-        Notify("Tone: load failed");
+        ToneBankNotify("Tone: load failed");
         ToneBankEndFileLoad(0);
         return false;
     }
@@ -137,7 +125,7 @@ bool SelectToneSet(uint16_t position, void (*on_switch)(void*), void* context) {
     const char* dot = std::strrchr(name, '.');
     std::snprintf(message, sizeof(message), "Tone: %.*s",
                   static_cast<int>(dot != nullptr ? dot - name : std::strlen(name)), name);
-    Notify(message);
+    ToneBankNotify(message);
     ToneBankEndFileLoad(position);
     return true;
 }
@@ -147,7 +135,14 @@ void PrintToneSets() {
     if (current == kToneSetSysEx) {
         std::printf("(using SysEx tones)\n");
     }
-    std::printf("%c0: Built-in\n", current == 0 ? '*' : ' ');
+    std::printf("%c%u: Auto (%s)\n", current == kToneSetAuto ? '*' : ' ', static_cast<unsigned>(kToneSetAuto),
+                ToneBank::RomSetName(ToneBank::GetInstance().rom_set()));
+    for (uint16_t id = 0; id < kToneSetRomCount; ++id) {
+        const auto rom = static_cast<ToneBank::RomSetId>(id);
+        const uint16_t position = kToneSetFirstRom + id;
+        std::printf("%c%u: %s%s\n", position == current ? '*' : ' ', static_cast<unsigned>(position),
+                    ToneBank::RomSetName(rom), ToneBank::RomSetAvailable(rom) ? "" : " (not available)");
+    }
     PrintContext ctx{current};
     Platform::ForEachToneFile(PrintVisitor, &ctx);
 }

@@ -42,6 +42,14 @@ inline bool MidiEventIsNoteOff(const MidiEvent& evt) {
         || (evt.type == MidiEventType::NoteOn && evt.data2 == 0);
 }
 
+/** @brief 演奏データが宣言する音源の規格。リセットを伴う */
+enum class MidiProfile : uint8_t {
+    None,  // 規格の宣言を伴わないリセット（System Reset、パネル、デバッガ）
+    Gm,
+    Xg,
+    Gs,
+};
+
 enum class MidiControlType : uint8_t {
     Reset,
     DebugDumpChannel,
@@ -52,12 +60,13 @@ enum class MidiControlType : uint8_t {
     DebugTlTrim,
     RhythmLevelOffset,
     ToneBankUnload,  // 発音を止めて、読み込んだ音色バンクを捨てる
+    ToneRomSelect,   // ROM の音色セットを固定する、または固定をやめる（value）
 };
 
 struct MidiControlEvent {
     MidiControlType type;
     uint8_t         channel;
-    uint8_t         reserved0;
-    uint8_t         reserved1;
+    uint8_t         profile;  // Reset: MidiProfile。それ以外は 0
+    uint8_t         value;    // ToneRomSelect: 0 は固定をやめる（Auto）、1 以上は固定する FmToneRomId + 1。それ以外は 0
     uint32_t        timestamp_us;
 };

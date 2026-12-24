@@ -116,13 +116,15 @@ enum class MidiControlType : uint8_t {
     DebugVibratoOverride,  // デバッグ: ビブラート強制モード
     DebugTlTrim,           // デバッグ: FM TL Trim ON/OFF
     RhythmLevelOffset,     // リズムレベルオフセット（デバッガ rmix / LCD の RhythmVol）
+    ToneBankUnload,        // 発音を止めて、読み込んだ音色バンクを捨てる
+    ToneRomSelect,         // ROM の音色セットを固定する、または固定をやめる
 };
 
 struct MidiControlEvent {
     MidiControlType type;
     uint8_t         channel;    // 意味は type ごとに異なる（下表）
-    uint8_t         reserved0;
-    uint8_t         reserved1;
+    uint8_t         profile;    // Reset: MidiProfile。それ以外は 0
+    uint8_t         value;      // ToneRomSelect: 0 は固定をやめる（Auto）、1 以上は固定する FmToneRomId + 1。それ以外は 0
     uint32_t        timestamp_us;
 };
 ```
@@ -139,6 +141,8 @@ struct MidiControlEvent {
 | `DebugVibratoOverride` | ビブラート強制モード値（`VibOverride` 列挙） |
 | `DebugTlTrim` | FM TL Trim の ON/OFF（0/1） |
 | `RhythmLevelOffset` | リズムレベルオフセット（0–`RHYTHM_LEVEL_OFFSET_MAX`(31)）。範囲外は無視する |
+| `ToneBankUnload` | 未使用 |
+| `ToneRomSelect` | 未使用（`value` を使う） |
 
 ---
 
@@ -166,20 +170,25 @@ enum class MidiControllerAction : uint8_t {
 constexpr MidiControllerAction ClassifyMidiController(uint8_t controller);
 constexpr bool IsSupportedMidiEvent(const MidiEvent& event);
 
+enum class MidiProfile : uint8_t { None, Gm, Xg, Gs };
+
 enum class MidiSysExKind : uint8_t {
     Drop,
-    ProfileReset,
+    GmReset,
+    XgReset,
+    GsReset,
     Vendor,
 };
 
 namespace MidiSysEx {
 MidiSysExKind Classify(const uint8_t* raw, uint16_t len);
+MidiProfile ProfileOf(MidiSysExKind kind);
 }
 
 class IMidiStreamSink {
 public:
     virtual void OnMidiEvent(const MidiEvent& event) = 0;
-    virtual void OnProfileReset() = 0;
+    virtual void OnProfileReset(MidiProfile profile) = 0;
     virtual void OnVendorSysEx(uint8_t cmd, const uint8_t* payload, uint16_t len) = 0;
 };
 
@@ -202,7 +211,7 @@ UsbMidiTask（`src/app/usb_midi_task.cpp`）は `tud_midi_n_stream_read` で最�
 
 | バイト種別 | 処理 |
 |---|---|
-| System Reset (0xFF) | Running Status と SysEx 受信状態を破棄し `sink.OnProfileReset()` を呼ぶ（SysEx 受信中でも同様） |
+| System Reset (0xFF) | Running Status と SysEx 受信状態を破棄し `sink.OnProfileReset(MidiProfile::None)` を呼ぶ（SysEx 受信中でも同様） |
 | Realtime (0xF8–0xFE) | 即 Drop（Running Status に影響しない） |
 | SysEx 開始 (0xF0) | SysEx 蓄積モードに入り Running Status をクリア |
 | SysEx 終了 (0xF7) | SysEx 蓄積完了 → `HandleCompleteSysEx()` 呼び出し |
@@ -221,11 +230,11 @@ flowchart TD
     C -- false --> G["破棄"]
 
     H["SysEx 完成"] --> I{"MidiSysEx::Classify"}
-    I -- ProfileReset --> J["sink.OnProfileReset →<br>MidiControlEvent::Reset →<br>gMidiControlQueue"]
+    I -- "GmReset / XgReset / GsReset" --> J["sink.OnProfileReset(profile) →<br>MidiControlEvent::Reset（profile 付き） →<br>gMidiControlQueue"]
     I -- Vendor --> L["sink.OnVendorSysEx →<br>CSM ユーザーバンク / 音色セット"]
     I -- Drop --> G
 
-    R["System Reset (0xFF)"] --> J
+    R["System Reset (0xFF)<br>（profile は None）"] --> J
 ```
 
 `sink` は `MidiStreamAssembler` が受け取る `IMidiStreamSink&`。タイムスタンプ付与と

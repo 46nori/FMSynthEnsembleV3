@@ -33,9 +33,10 @@ public:
 #endif
     }
 
-    void OnProfileReset() override {
+    void OnProfileReset(MidiProfile profile) override {
         MidiControlEvent ctl{};
         ctl.type = MidiControlType::Reset;
+        ctl.profile = static_cast<uint8_t>(profile);
         (void)MidiIpcSendMidiControl(ctl);
     }
 

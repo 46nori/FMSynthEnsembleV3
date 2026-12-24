@@ -33,7 +33,7 @@
 |                 | 123       |  ×  |   ◯  |オールノートオフ|
 |                 | 上記以外   |  ×  |   ×  ||
 |プログラムチェンジ  |設定可能範囲 |  ×  |0-127 |MIDI ch 1–9, 11–16: 音色番号 0–127。次回 Note On から反映（→ [バンクセレクト](#バンクセレクトcc0--cc32)）。MIDI ch 10: 音響上無効|
-|システム・エクスクルーシブ|      |  ◯  |   ◯  |GM System On / XG Reset / GS Reset → シンセ全体を初期状態にリセット（登録した CSM データは残る）。ベンダー SysEx（F0 7D …）は CSM データの登録・消去（→ [spec_csm_sysex.md](synth/spec_csm_sysex.md)）と FM 音色セットの読み込み（→ [spec_tone_sysex.md](synth/spec_tone_sysex.md)）に使う。送信するのはその結果だけ|
+|システム・エクスクルーシブ|      |  ◯  |   ◯  |GM System On / XG Reset / GS Reset → シンセ全体を初期状態にリセットし、規格に対応する ROM の FM 音色セット（GM / XG / GS。GS は未登録のため GM）に切り替える（登録した CSM データと、読み込んだ FM 音色セットは残る。メニューで ROM の音色セットを固定している間は、FM 音色セットも変わらない）。ベンダー SysEx（F0 7D …）は CSM データの登録・消去（→ [spec_csm_sysex.md](synth/spec_csm_sysex.md)）と FM 音色セットの読み込み（→ [spec_tone_sysex.md](synth/spec_tone_sysex.md)）に使う。送信するのはその結果だけ|
 |コモン            |ソング・ポジション   |  ×  |   ×  ||
 |                 |ソング・セレクト     |  ×  |   ×  ||
 |                 |チューン            |  ×  |   ×  ||
@@ -41,7 +41,7 @@
 |                 |コマンド            |  ×  |   ×  |SysEx 中の Realtime は破棄|
 |その他            |ローカルON/OFF      |  ×  |   ×  ||
 |                 |アクティブ・センシング|  ×  |   ×  ||
-|                 |リセット           |  ×  |   ◯  |System Reset (0xFF) → GM System On と同じくシンセ全体を初期状態にリセット|
+|                 |リセット           |  ×  |   ◯  |System Reset (0xFF) → GM System On と同じくシンセ全体を初期状態にリセット（FM 音色セットは変えない）|
 |備考             ||||下表「RPN / NRPN」「バンクセレクト」「チャンネル別の違い」参照|
 
 ### バンクセレクト（CC#0 / CC#32）
@@ -65,18 +65,18 @@ CC#0 (MSB) → CC#32 (LSB) → Program Change → Note On
 
 #### バンクの割り当て
 
-メロディの FM 音色は、内蔵の GM Level 1 相当の 128 音色と、SD カードの WOPN ファイルか SysEx で読み込んだバンクである（[design_tone_bank.md](synth/design_tone_bank.md)）。受信したバンクはそのまま適用し、次の表で発音する音色を決める。Program Change は **常に受け付ける**。
+メロディの FM 音色は、ROM の音色セット（内蔵の GM Level 1 相当の 128 音色と XG）と、SD カードの WOPN ファイルか SysEx で読み込んだバンクである（[design_tone_bank.md](synth/design_tone_bank.md)）。受信したバンクはそのまま適用し、次の表で発音する音色を決める。Program Change は **常に受け付ける**。
 
 | 受信バンク (MSB:LSB) | 発音 |
 |----------------------|------|
-| **0:0** | 内蔵の GM 音色。読み込んだ WOPN に 0:0 があれば、定義された音色を置き換える |
+| **0:0** | 選んでいる ROM の音色セット（既定は内蔵の GM 音色）。読み込んだ WOPN に 0:0 があれば、定義された音色を置き換える |
 | **125:0** | CSM 対応時は CSM モードへ切替。内蔵の音素片を Note 番号で選ぶ。PC は音響に影響しない |
 | **125:1–125:127** | CSM 対応時は CSM モードへ切替。SysEx で登録したフレーズを PC と Note 番号で選ぶ。未登録なら無音。相対モードで登録したフレーズは Note 番号で音程も変わる（[design_csm_user_bank.md](synth/design_csm_user_bank.md)） |
-| 上記以外 | 読み込んだバンクの音色。未定義なら、同じ MSB の LSB 0、0:0 の順に代わりを使う。MSB 64（XG SFX）は、WOPN を読み込んだ場合は代わりを使わず無音 |
+| 上記以外 | 読み込んだバンクか、XG の ROM の音色セットの音色。未定義なら、同じ MSB の LSB 0、0:0 の順に代わりを使う。MSB 64（XG SFX）は、WOPN を読み込んだ場合と XG を使っている場合は、代わりを使わず無音 |
 
 CSM バンク（MSB=125。`CSM_BANK_MSB`）を選ぶとメロディチャンネルは **CSM モード** になる（CSM 対応時）。他のバンクに戻すと通常のメロディ発音に戻る。
 
-WOPN を読み込んでいなければ（内蔵の音色を使っている場合。電源投入時はこの状態）、XG/GS などの非 GM バンクも **内蔵音色の同じ番号** で鳴る。
+WOPN を読み込んでおらず GM を使っていれば（電源投入時はこの状態）、XG/GS などの非 GM バンクも **内蔵音色の同じ番号** で鳴る。
 
 ### RPN / NRPN（Data Entry MSB = CC#6）
 

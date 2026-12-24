@@ -74,7 +74,7 @@ flowchart TD
 | FreeRTOS | FreeRTOS-Kernel、RP2040 移植、Community-Supported-Ports と RP2350_ARM_NTZ 移植、Partner-Supported-Ports |
 | SD カード | no-OS-FatFS-SD-SDIO-SPI-RPi-Pico、FatFs、SDIO ドライバ、SPI ドライバ |
 | その他 extern | LcdMenu、NJU72343-library |
-| 取り込んだデータ | fmmidi の音色データ（`src/drivers/fm/tone/tone_table.inc`） |
+| 取り込んだデータ | fmmidi の音色データ（`src/drivers/fm/tone/tone_set_gm.inc`）、XG の音色データ（`tone_set_xg.inc`） |
 | ツールチェーン | newlib、libgcc、libstdc++ |
 
 ライセンスの判断（`licenses` / `license_name`）は `catalog.py` で人が行う。`gen_sbom.py` はコンパイルされるファイル先頭の `SPDX-License-Identifier` を走査し、件数を `fmsynth:source-licenses` に記録するだけで、宣言値は変えない。宣言と食い違うファイルがあれば、ここに現れる。

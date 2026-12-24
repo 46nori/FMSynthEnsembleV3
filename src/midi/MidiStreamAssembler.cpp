@@ -21,9 +21,12 @@ void MidiStreamAssembler::HandleCompleteSysEx() {
         return;
     }
 
-    switch (MidiSysEx::Classify(sysEx_, sysExLength_)) {
-    case MidiSysExKind::ProfileReset:
-        sink_.OnProfileReset();
+    const MidiSysExKind kind = MidiSysEx::Classify(sysEx_, sysExLength_);
+    switch (kind) {
+    case MidiSysExKind::GmReset:
+    case MidiSysExKind::XgReset:
+    case MidiSysExKind::GsReset:
+        sink_.OnProfileReset(MidiSysEx::ProfileOf(kind));
         break;
     case MidiSysExKind::Vendor: {
         // Classify() がヘッダ・cmd・終端 F7 の存在を確認済み
@@ -102,7 +105,7 @@ void MidiStreamAssembler::PushByte(uint8_t value) {
         runningStatus_ = 0;
         msgLength_ = 0;
         expectedLength_ = 0;
-        sink_.OnProfileReset();
+        sink_.OnProfileReset(MidiProfile::None);
         return;
     }
 

@@ -12,13 +12,13 @@
 
 namespace {
 
-// tone_table.inc の 1 音色分
+// tone_set_gm.inc の 1 音色分
 struct FmToneSource {
     int8_t  note_offset;  // 発音する音程をずらす量（半音）
     uint8_t regs[FM_TONE_REG_BYTES];
 };
 
-#include "tone_table.inc"
+#include "tone_set_gm.inc"
 #include "fm_tl_trim.inc"
 
 static_assert(sizeof(fm_tone_table) / sizeof(fm_tone_table[0]) == FM_BUILTIN_TONE_COUNT);

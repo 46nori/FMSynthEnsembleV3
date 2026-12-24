@@ -150,9 +150,71 @@ const FmTone* ToneBank::Find(uint8_t msb, uint8_t lsb, uint8_t program) const {
     return index == kNone ? nullptr : &tones_[index];
 }
 
+const FmTone* ToneBank::ResolveRom(FmToneRomId id, uint8_t msb, uint8_t lsb, uint8_t program) const {
+    if (const FmTone* tone = FmToneRomSetFind(id, msb, lsb, program)) {
+        return tone;
+    }
+    if (lsb != 0) {
+        if (const FmTone* tone = FmToneRomSetFind(id, msb, 0, program)) {
+            return tone;
+        }
+    }
+    if (msb == kXgSfxMsb && id != FmToneRomId::Gm) {
+        return nullptr;  // SFX は Program の意味が GM と異なる
+    }
+    if (const FmTone* tone = FmToneRomSetFind(id, 0, 0, program)) {
+        return tone;
+    }
+    return &FmBuiltinTone(program);
+}
+
+bool ToneBank::SelectRomSet(FmToneRomId id) {
+    if (!FmToneRomSetAvailable(id)) {
+        return false;
+    }
+    rom_set_.store(static_cast<uint8_t>(id), std::memory_order_relaxed);
+    return true;
+}
+
+bool ToneBank::HoldRomSet(FmToneRomId id) {
+    if (!SelectRomSet(id)) {
+        return false;
+    }
+    rom_held_.store(true, std::memory_order_relaxed);
+    return true;
+}
+
+FmToneRomId ToneBank::ReleaseRomSet(MidiProfile last) {
+    rom_held_.store(false, std::memory_order_relaxed);
+    return SelectProfile(last == MidiProfile::None ? MidiProfile::Gm : last);
+}
+
+FmToneRomId ToneBank::RomSetOf(MidiProfile profile) {
+    switch (profile) {
+    case MidiProfile::Xg: return FmToneRomId::Xg;
+    case MidiProfile::Gs: return FmToneRomId::Gs;
+    case MidiProfile::Gm:
+    case MidiProfile::None:
+        break;
+    }
+    return FmToneRomId::Gm;
+}
+
+FmToneRomId ToneBank::SelectProfile(MidiProfile profile) {
+    if (rom_held() || profile == MidiProfile::None) {
+        return rom_set();
+    }
+    FmToneRomId id = RomSetOf(profile);
+    if (!SelectRomSet(id)) {
+        id = FmToneRomId::Gm;  // ROM に登録がなければ GM にする
+        SelectRomSet(id);
+    }
+    return id;
+}
+
 const FmTone* ToneBank::Resolve(uint8_t msb, uint8_t lsb, uint8_t program) const {
     if (!ready_.load(std::memory_order_acquire) || summary_.tones == 0) {
-        return &FmBuiltinTone(program);
+        return ResolveRom(rom_set(), msb, lsb, program);
     }
     if (const FmTone* tone = Find(msb, lsb, program)) {
         return tone;
