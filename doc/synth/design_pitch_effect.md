@@ -162,7 +162,7 @@ sin LUT は [design_lfo.md 4章](design_lfo.md#4-波形と位相)が定義する
 
 | MIDI | フィールド | 値の扱い |
 |------|------------|----------|
-| NRPN 1:8（Data Entry MSB） | `vbrate` | XG Vibrato Rate。受信値 `val`（0〜127）をそのまま `vbrate` に格納する（64 中心の相対値としては扱わない） |
+| NRPN 1:8（Data Entry MSB） | `vbrate` | XG Vibrato Rate。64 中心の相対値。音色ごとのプリセットレートを持たないため、64 以下は 0（既定のレート）、65 以上は超過分を 2 倍して 0〜126 に広げる。深さ（NRPN 1:9）・遅延（NRPN 1:10）と同じ変換 |
 
 `vbrate` の消費（LFO レートへの変換、`phase_inc` 再計算）は本書のスコープ外であり、[design_lfo.md 5章](design_lfo.md#5-位相増分レート)が定義する。本書の責務は、NRPN 1:8 を受信して `effect.vbrate` を更新し、LFO 側の再計算をトリガすることのみである（[10章](#10-イベント処理)）。
 
@@ -234,7 +234,8 @@ delay_ticks    = round(delay_ms / VIBRATO_PERIOD_MS);  // VIBRATO_PERIOD_MS は 
 | 和音中の Note On | 変更しない（進行中のカウントダウンを維持） |
 | `TickVibrato` 呼び出し時、`> 0` | 1 減算するのみ。位相は進めず、ピッチ再適用もしない |
 | カウント 0 到達後 | 通常の `TickVibrato`（位相進行 → `ComputeVibCents` → 適用）に戻る |
-| `ResetAllController` | 0（遅延なし状態へ即座に戻す） |
+| `Reset` | 0（遅延なし状態へ即座に戻す） |
+| `ResetAllController`（CC#121） | 変更しない |
 | NRPN 1:10 による `vbdelay` 変更 | `vib_delay_ticks_` を再計算しない。次回の無音→Note On から新しい遅延量が適用される |
 
 無音からの Note On で `vib_delay_ticks_` をセットするのは、LFO 位相リセット（[design_lfo.md 6章](design_lfo.md#6-位相ライフサイクル)）と同じトリガである。和音中の新音でリセットしない理由も同様（進行中の変調状態を不連続にしない）。
@@ -324,7 +325,8 @@ static int16_t PitchCalcVibDiff(int k, int16_t vib_cents);
 | NRPN 1:9 | `vbdepth`（64 中心相対値を変換） | CC#1 と同様 |
 | NRPN 1:10 | `vbdelay`（64 中心相対値を変換）。`vib_delay_ticks_` は再計算しない（[8.3節](#83-状態とライフサイクル)） | 不要 |
 | PBS / coarse (Data Entry) | `pbs` / `coarse_tune` | active + hold |
-| ResetAllController | `effect.Init()` + LFO 位相 0（design_lfo.md）+ `vib_delay_ticks_=0` | active + hold |
+| ResetAllController（CC#121） | `pbv=0`、`vbdepth=0`。`pbs`・`coarse_tune`・`vbrate`・`vbdelay` と LFO 位相は変えない | active（hold は離鍵する） |
+| Reset | `effect.Init()` + LFO 位相 0 + `phase_inc` 再計算 + `vib_delay_ticks_=0` | 不要（先に全音を止める） |
 | Note On / Retrigger | — | 当該 Voice のみ、KeyOn 前（[11章](#11-note-on--retrigger-時の適用)） |
 | SetPan (CC#10) | `outputLR` | 不要（次回 Note On から反映。[12章](#12-pancc10)） |
 

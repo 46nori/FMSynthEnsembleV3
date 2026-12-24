@@ -143,17 +143,21 @@ constexpr SmfFixture kFixtures[] = {
 };
 constexpr uint16_t kFixtureCount = sizeof(kFixtures) / sizeof(kFixtures[0]);
 
-// 全16チャンネルへAll Notes Off(CC#123)相当を発行する
+// 全16チャンネルの発音を止める。All Notes Off（CC#123）はHold1の間は音を保持するので、
+// 先にHold1（CC#64）を解除する
 // （Playing/Pausedから抜けるすべての経路で行う）
 void SendAllNotesOff() {
     for (uint8_t ch = 0; ch < 16; ++ch) {
         MidiEvent evt{};
-        evt.type = MidiEventType::ChannelMode;
         evt.channel = ch;
-        evt.data1 = 123;  // All Notes Off
         evt.data2 = 0;
         evt.size = 3;
         evt.timestamp_us = static_cast<uint32_t>(time_us_64());
+        evt.type = MidiEventType::ControlChange;
+        evt.data1 = 64;  // Hold1
+        (void)MidiIpcSendMidiEventGuaranteed(evt);
+        evt.type = MidiEventType::ChannelMode;
+        evt.data1 = 123;  // All Notes Off
         (void)MidiIpcSendMidiEventGuaranteed(evt);
     }
 }

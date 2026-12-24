@@ -124,6 +124,9 @@ void NoteChannel::updateLfoPhaseInc() {
 
 void NoteChannel::Reset() {
     MidiChannel::Reset();
+    lfo_.phase       = 0;
+    vib_delay_ticks_ = 0;
+    updateLfoPhaseInc();
     bCsmVoiceMode = false;
 }
 
@@ -284,18 +287,8 @@ void NoteChannel::SetExpression(int val) {
 void NoteChannel::ResetAllController() {
     releaseHoldQueue();
     MidiChannel::ResetAllController();
-    lfo_.phase = 0;
-    vib_delay_ticks_ = 0;
-    updateLfoPhaseInc();
-    for (auto& voice : activeQueue) {
-        voice->SetVolume(EffectiveVolume(voice->GetVelocity()));
-        voice->SetPan(outputLR);
-    }
-    for (auto& voice : holdQueue) {
-        voice->SetVolume(EffectiveVolume(voice->GetVelocity()));
-        voice->SetPan(outputLR);
-    }
-    ApplyPitchToVoices(0);
+    ApplyVolumeToVoices();
+    RefreshPitch();
 }
 
 int16_t NoteChannel::ComputeVibCents() const {
@@ -525,19 +518,44 @@ int NoteChannel::NoteOff(int key) {
     return -1;
 }
 
+void NoteChannel::forceOffQueue(VoiceQueue& queue) {
+    while (!queue.empty()) {
+        auto it = queue.begin();
+        (*it)->ForceOff();
+        moveVoice(queue, it, freeQueue);
+    }
+}
+
 void NoteChannel::AllNoteOff() {
     // サスティン解放（releaseHoldQueue = NoteOff）は使わない。
-    // hold 上の Voice も含め ForceOff で強制停止する（CC#120 即停止）。
+    // NoteOff では止まらない CsmVoice もあるので、hold 上の Voice も含め ForceOff で止める。
     hold1 = false;
-    while (!holdQueue.empty()) {
-        auto it = holdQueue.begin();
-        (*it)->ForceOff();
-        moveVoice(holdQueue, it, freeQueue);
+    forceOffQueue(holdQueue);
+    forceOffQueue(activeQueue);
+}
+
+void NoteChannel::AllSoundOff() {
+    forceOffQueue(holdQueue);
+    forceOffQueue(activeQueue);
+    // 前に離鍵した音の余韻も残っているので、このチャンネルの Voice をすべて消音する
+    for (auto& voice : freeQueue) {
+        voice->Mute();
+    }
+}
+
+void NoteChannel::ReleaseAllNotes() {
+    if (!hold1) {
+        AllNoteOff();
+        return;
     }
     while (!activeQueue.empty()) {
         auto it = activeQueue.begin();
-        (*it)->ForceOff();
-        moveVoice(activeQueue, it, freeQueue);
+        if ((*it)->GetType()) {
+            (*it)->ForceOff();
+            moveVoice(activeQueue, it, freeQueue);
+        } else {
+            moveVoice(activeQueue, it, holdQueue);
+        }
     }
 }
 
@@ -567,8 +585,9 @@ void NoteChannel::DataEntry_MSB(uint8_t val) {
     } else if (data_entry_addr_ == DataEntryAddr::Nrpn && nrpn_msb == 1) {
         if (nrpn_lsb == 8) {
             // Vibrato rate (XG: 00H-40H-7FH = -64..0..+63 の相対値、64=変更なし)
-            // プリセットレートを中央値(64)とみなし val をそのままレートに使う
-            effect.vbrate = val;
+            // 音色プリセットのレートを持たないため、64以下は初期値のレート（VIBRATO_RATE_MIN_HZ）、
+            // 65以上は超過分(+1..+63)を 0..126 へスケールする（深さ・遅延と同じ変換）
+            effect.vbrate = (val > 64) ? static_cast<uint8_t>((val - 64) * 2) : 0;
             updateLfoPhaseInc();
         } else if (nrpn_lsb == 9) {
             // Vibrato depth (XG: 00H-40H-7FH = -64..0..+63 の相対値、64=変更なし)

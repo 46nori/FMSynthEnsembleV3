@@ -72,8 +72,8 @@ struct ChannelLfoState {
 ```
 
 - `NoteChannel::lfo_` として 1 チャンネル 1 個保持する
-- `effect.vbrate`（NRPN 1:8）変更時および `Init()` / `ResetAllController` で `phase_inc` を再計算する（`NoteChannel::updateLfoPhaseInc()`）
-- `ResetAllController` で `phase = 0`
+- `effect.vbrate`（NRPN 1:8）変更時と `Reset` で `phase_inc` を再計算する（`NoteChannel::updateLfoPhaseInc()`）
+- `Reset` で `phase = 0`
 
 現在の唯一の消費先であるビブラートの深さ・レートは `MidiChannel::effect`（`ChannelEffects`、`Voice.h`）にある `vbrate` / `vbdepth` で表現される。LFO 自体（本書のスコープ）が持つのは位相・位相増分のみで、深さのような消費先固有のパラメータは持たない。
 
@@ -95,7 +95,7 @@ phase_inc = (uint32_t)(rate_hz * VIBRATO_DT_SEC * 4294967296.0)  // 2^32
 ```
 
 - `vbrate`（NRPN 1:8）変更で `phase_inc` を再計算する
-- 例: `vbrate=64`, `MIN=3`, `MAX=12` → 約 7.5 Hz
+- 初期値の `vbrate=0` で `VIBRATO_RATE_MIN_HZ`（3 Hz）、最大の 126 で `VIBRATO_RATE_MAX_HZ`（12 Hz）にほぼ等しい
 
 現在のレート決定パラメータ（`vbrate`）はビブラート専用の NRPN（1:8）を経由するが、これは消費先の命名であり LFO 自体のレート計算式（上記）は消費先を問わない。
 
@@ -123,7 +123,8 @@ phase_inc = (uint32_t)(rate_hz * VIBRATO_DT_SEC * 4294967296.0)  // 2^32
 | 無音からの Note On（active+hold 空） | 0 にリセット |
 | 和音中の Note On | リセットしない |
 | 全 Note Off | 停止（`!IsActive()` の間は位相を進めない） |
-| `ResetAllController` | 0 |
+| `Reset` | 0 |
+| `ResetAllController`（CC#121） | 変更しない |
 
 **和音中は位相をリセットしない。** 毎回の Note On で位相を 0 に戻すと、同一 ch で既に鳴っている Voice の変調波形が不連続になる。同一 ch の和音は同位相であるため、チャンネル無音時のみ位相をリセットし、和音中の追加音は進行中の LFO に載せる。
 

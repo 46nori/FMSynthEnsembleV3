@@ -36,6 +36,7 @@ MidiChannel::~MidiChannel() {
 void MidiChannel::Reset() {
     AllNoteOff();
     ResetAllController();
+    effect.Init();
     outputLR          = LR;
     volume            = -1;
     expression        = -1;
@@ -50,7 +51,8 @@ void MidiChannel::Reset() {
 }
 
 void MidiChannel::ResetAllController() {
-    effect.Init();
+    effect.pbv        = 0;
+    effect.vbdepth    = 0;
     expression        = -1;
     hold1             = false;
     rpn_msb           = 127;

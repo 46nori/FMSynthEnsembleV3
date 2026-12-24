@@ -28,9 +28,9 @@
 |                 | 99        |  ×  |   ◯  |NRPN MSB|
 |                 | 100       |  ×  |   ◯  |RPN LSB|
 |                 | 101       |  ×  |   ◯  |RPN MSB|
-|                 | 120       |  ×  |   ◯  |All Sound Off（GM 意味）。**実装は CC#123 と同じオールノートオフ**（サスティン中も即停止）|
-|                 | 121       |  ×  |   ◯  |リセットオールコントローラー|
-|                 | 123       |  ×  |   ◯  |オールノートオフ|
+|                 | 120       |  ×  |   ◯  |All Sound Off。離鍵後の余韻も含めて直ちに消音する。CC#64 の状態は変えない|
+|                 | 121       |  ×  |   ◯  |Reset All Controllers。ピッチベンド、CC#1、CC#11、CC#64、RPN / NRPN の選択を初期値に戻す（RP-015 の範囲）。音量・パン・音色・CC#92 と、RPN / NRPN で設定した値は変えない|
+|                 | 123       |  ×  |   ◯  |All Notes Off。発音中の全ノートの Note Off として扱い、CC#64 が ON の間は OFF になるまで音を保持する（CSM 発音は保持せず止める）|
 |                 | 上記以外   |  ×  |   ×  ||
 |プログラムチェンジ  |設定可能範囲 |  ×  |0-127 |MIDI ch 1–9, 11–16: 音色番号 0–127。次回 Note On から反映（→ [バンクセレクト](#バンクセレクトcc0--cc32)）。MIDI ch 10: 音響上無効|
 |システム・エクスクルーシブ|      |  ◯  |   ◯  |GM System On / XG Reset / GS Reset → シンセ全体を初期状態にリセットし、規格に対応する ROM の FM 音色セット（GM / XG / GS。GS は未登録のため GM）に切り替える（登録した CSM データと、読み込んだ FM 音色セットは残る。メニューで ROM の音色セットを固定している間は、FM 音色セットも変わらない）。ベンダー SysEx（F0 7D …）は CSM データの登録・消去（→ [spec_csm_sysex.md](synth/spec_csm_sysex.md)）と FM 音色セットの読み込み（→ [spec_tone_sysex.md](synth/spec_tone_sysex.md)）に使う。送信するのはその結果だけ|
@@ -89,7 +89,7 @@ MIDI ch 1–9, 11–16 でのみ **Data Entry MSB（CC#6）** が音響に効く
 | RPN 0:0 | Pitch Bend Sensitivity | ピッチベンド感度（±半音）。変更時、発音中に即時反映 |
 | RPN 0:2 | Coarse Tuning | 粗いチューニング（半音単位、中央値 64）。対応ビルド時のみ有効 |
 | RPN 0:5 | Modulation Depth Range（GM2） | 非サポート |
-| NRPN 1:8 | Vibrato Rate（XG） | ビブラート速度。XG 準拠の 64 中心相対値（64=プリセットレート相当） |
+| NRPN 1:8 | Vibrato Rate（XG） | ビブラート速度。XG 準拠の 64 中心相対値（64 以下=既定の速度、65 以上を速い側へスケール） |
 | NRPN 1:9 | Vibrato Depth（XG） | ビブラート深さ。XG 準拠の 64 中心相対値（64 以下=深さ 0、65 以上を CC#1 相当の深さへスケール） |
 | NRPN 1:10 | Vibrato Delay（XG） | ビブラート遅延。XG 準拠の 64 中心相対値（64 以下=遅延 0、65 以上を遅延量へスケール）。無音からの Note On 後、遅延時間が経過するまでビブラートを適用しない |
 | 上記以外 | — | 無視 |

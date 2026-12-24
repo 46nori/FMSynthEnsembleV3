@@ -32,6 +32,7 @@ classDiagram
         +NoteOn(key, velocity) int*
         +NoteOff(key) int*
         +AllNoteOff()*
+        +AllSoundOff() / ReleaseAllNotes()
         +SetProgram(no)
         +SetVolume(vol) / SetExpression(val)
         +PitchBend(val) / SetModulation(val) / SetPan(val)
@@ -130,6 +131,7 @@ classDiagram
         +DetachTone()
         +GetModuleId() int*
         +RefreshVolume()
+        +ForceOff() / Mute()
     }
 
     class NoteVoice {
