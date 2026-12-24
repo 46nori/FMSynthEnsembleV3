@@ -165,7 +165,7 @@ CSM_STATUS は登録完了の応答で、全 256 ブロックのうち空きが 
 登録したフレーズを MIDI チャンネル 1 で、録音時より 4 半音高く鳴らす。
 
 ```
-B0 00 03    Bank Select MSB = 3
+B0 00 7D    Bank Select MSB = 125
 B0 20 01    Bank Select LSB = 1
 C0 01       Program Change = 1
 90 40 64    Note On 64

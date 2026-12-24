@@ -25,7 +25,7 @@ FORMAT_VERSION = 1
 BLOCK_SIZE = 240
 TIMER_B_US = 288
 TIMER_B_MAX = 256
-CSM_BANK_MSB = 3
+CSM_BANK_MSB = 125  # src/config.h の CSM_BANK_MSB と合わせる
 
 RESULT_ACCEPTED = 0
 RESULT_REGISTERED = 1
@@ -328,11 +328,11 @@ def duration(phrase):
     return len(phrase["frames"]) * counts * step / 1_000_000
 
 
-def audition(device, address, note, seconds):
+def audition(device, bank_msb, address, note, seconds):
     """MIDI チャンネル 1 で鳴らす"""
     message_type = device.mido.Message
     send = device.output.send
-    send(message_type("control_change", control=0, value=CSM_BANK_MSB))
+    send(message_type("control_change", control=0, value=bank_msb))
     send(message_type("control_change", control=32, value=address.bank))
     send(message_type("program_change", program=address.program))
     send(message_type("note_on", note=note, velocity=100))
@@ -373,6 +373,12 @@ def parse_args(argv):
     p = argparse.ArgumentParser(description="CSM データを FMSynthEnsembleV3 のユーザーバンクに登録する")
     p.add_argument("file", nargs="?", default="-", metavar="FILE", help="JSON ファイル（既定は標準入力）")
     p.add_argument("--bank", type=ranged_int(1, 127), metavar="LSB", help="バンク LSB（1–127、既定 1）")
+    p.add_argument(
+        "--bank-msb",
+        type=ranged_int(1, 127),
+        metavar="MSB",
+        help=f"--audition で送るバンク MSB（1–127、既定 {CSM_BANK_MSB}）",
+    )
     p.add_argument("--program", type=ranged_int(0, 127), metavar="N", help="Program Change の値（0–127、既定 0）")
     p.add_argument("--key", type=key_range, metavar="LO[-HI]", help="キー範囲（既定 0-127）")
     p.add_argument("--pitch", choices=["relative", "fixed"], default="relative", help="ピッチモード（既定 relative）")
@@ -403,6 +409,9 @@ def parse_args(argv):
             p.error(f"--erase {args.erase} に {'・'.join(unused)} は指定できない")
         if args.erase == "key" and args.key[0] != args.key[1]:
             p.error("--erase key の --key には、キーを 1 つだけ指定する")
+    if args.bank_msb is not None and args.audition is None:
+        p.error("--bank-msb は --audition と一緒に指定する")
+    args.bank_msb = CSM_BANK_MSB if args.bank_msb is None else args.bank_msb
     args.bank = 1 if args.bank is None else args.bank
     args.program = 0 if args.program is None else args.program
     args.key = (0, 127) if args.key is None else args.key
@@ -464,7 +473,7 @@ def run(args):
             return
         register(device, messages)
         if args.audition is not None:
-            audition(device, address, args.audition, duration(phrase) + 0.2)
+            audition(device, args.bank_msb, address, args.audition, duration(phrase) + 0.2)
     finally:
         device.close()
 

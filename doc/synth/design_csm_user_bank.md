@@ -37,12 +37,12 @@ SysEx で受け取った CSM データ（以下フレーズ）をバンクに割
 
 ## 2. アドレス
 
-CSM バンク（MSB = 3）を LSB で分ける。
+CSM バンク（MSB = 125。`CSM_BANK_MSB`）を LSB で分ける。MSB の選び方は [ADR 0010](../ADR/0010-csm-bank-msb.md)。
 
 | MSB | LSB | 内容 |
 |:-:|:-:|---|
-| 3 | 0 | 内蔵の音素片。Program は無視し、Note 番号で音素片を選ぶ（[design_csm_frame.md](design_csm_frame.md#81-voicedat)） |
-| 3 | 1–127 | ユーザー領域 |
+| 125 | 0 | 内蔵の音素片。Program は無視し、Note 番号で音素片を選ぶ（[design_csm_frame.md](design_csm_frame.md#81-voicedat)） |
+| 125 | 1–127 | ユーザー領域 |
 
 ユーザー領域のフレーズは、**LSB・Program・キー範囲**（`key_lo`–`key_hi`）の組に割り当てる。1 回の登録で割り当てるフレーズは 1 本で、割り当て先は送信側が指定する。
 

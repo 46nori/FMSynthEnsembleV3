@@ -69,14 +69,14 @@ static bool IsGmBk(uint8_t msb, uint8_t lsb) {
 
 #if ENABLE_CSM != 0
 static bool IsCsmBkMsb(uint8_t msb) {
-    return msb == 0x03;
+    return msb == CSM_BANK_MSB;
 }
 #endif
 
 // Non-GM bankの識別子（デバッグ表示用)
 static const char* ClassifyBankLabel(uint8_t msb, uint8_t lsb, int midi_ch) {
 #if ENABLE_CSM != 0
-    if (msb == 0x03) {
+    if (IsCsmBkMsb(msb)) {
         return "CSM";
     }
 #endif
@@ -233,7 +233,7 @@ void NoteChannel::BankSelect_LSB(uint8_t val) {
 #if ENABLE_CSM != 0
     if (IsCsmBkMsb(bk_stg_msb)) {
         bCsmVoiceMode = true;
-        bk_program    = (bk_program & 0xffff) | (static_cast<int32_t>(0x03) << 24) |
+        bk_program    = (bk_program & 0xffff) | (static_cast<int32_t>(CSM_BANK_MSB) << 24) |
                      (static_cast<int32_t>(val & 0x7f) << 16);
         return;
     }

@@ -133,7 +133,7 @@ public:
     /**
      * @brief CC#32 Bank select LSB
      * @details 非 CSM バンクは GM 0:0 に正規化する。
-     *          MSB=3（`ENABLE_CSM` 時）は CSM Voice モードへ切替。
+     *          MSB=`CSM_BANK_MSB`（`ENABLE_CSM` 時）は CSM Voice モードへ切替。
      *          program 部は維持。発音への反映は次回 Note On から。
      */
     void BankSelect_LSB(uint8_t val) override;

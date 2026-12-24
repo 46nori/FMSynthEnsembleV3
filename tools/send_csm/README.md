@@ -36,6 +36,7 @@ python3 send_csm.py --erase all
 |---|---|---|
 | `[FILE]` | 標準入力 | JSON ファイル。`-` でも標準入力になる |
 | `--bank LSB` | 1 | バンク LSB（1–127） |
+| `--bank-msb MSB` | 125 | `--audition` で送るバンク MSB（1–127）。`CSM_BANK_MSB` を変えてビルドしたときに合わせる。登録データには含まれないので、`--audition` と一緒にだけ指定できる |
 | `--program N` | 0 | Program Change の値（0–127） |
 | `--key LO[-HI]` | `0-127` | キー範囲。1 つだけ書くとそのキーだけになる |
 | `--pitch {relative,fixed}` | `relative` | ピッチモード |
