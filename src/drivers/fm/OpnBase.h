@@ -21,8 +21,6 @@ class OpnBase {
 private:
     uint8_t ch3_mode;        // ch3 mode bits of 0x27
     uint8_t timer_mode;      // lower 6bit of 0x27
-    const float timerA_k;    // Constant for Timer A
-    const float timerB_k;    // Constant for Timer B
 
 protected:
     const fm_device_t *dev;
@@ -33,6 +31,8 @@ protected:
     std::unique_ptr<ILfo>    lfo_feature_;
     ChipKind kind_        = ChipKind::YM2203;
     bool     csm_capable_ = true;
+    // Timer A の 1 カウントあたりの φM 数（FM プリスケーラ 1/6 時。Timer B はこの 16 倍）
+    uint16_t timer_a_clocks_ = 72;
 
     // プリスケーラ書き込みは各具象クラスが init() で行う。
 

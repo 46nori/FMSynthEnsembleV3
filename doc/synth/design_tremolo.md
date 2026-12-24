@@ -60,7 +60,7 @@ LFO の生成（位相・レート・ライフサイクル）は [design_lfo.md]
 | 項目 | 理由 |
 |------|------|
 | `RhythmChannel`（MIDI ch 10） | リズム専用。RTL/IL という別の音量体系を使い、FM TL モデルとは異なる（[spec_opn.md](../hardware/spec_opn.md)） |
-| `CsmVoice` | 独自の `SetVolume` 経路を持ち、CH3 複数モジュール制約下にあるため、ビブラート・PB と同様にトレモロも非対応 |
+| `CsmVoice` | MIDI の音量を TL に反映せず（`SetVolume` は値を保持するだけ）、CH3 複数モジュール制約下にあるため、ビブラート・PB と同様にトレモロも非対応 |
 | トレモロ専用のレート・遅延コントローラ | GM/XG にトレモロ専用のレート・遅延 NRPN は定義されていない。ビブラートの共有 LFO（レート）をそのまま使い、遅延は非対応（D1・D4） |
 | LFO の位相・レート生成そのもの | [design_lfo.md](design_lfo.md) を参照 |
 
@@ -255,7 +255,7 @@ const int16_t trem_atten = ComputeTremAtten();
 voice->NoteOn(..., vib_cents, trem_atten);   // または TryRetrigger
 ```
 
-CSM モード（`bCsmVoiceMode`）は `vib_cents=0` と同様に `trem_atten=0` を渡す。`CsmVoice` は独自の `SetVolume` 経路を持ち、トレモロは適用しない（[2.2節](#22-非対象)）。
+CSM モード（`bCsmVoiceMode`）は `vib_cents=0` と同様に `trem_atten=0` を渡す。`CsmVoice::SetVolume` は `trem_atten` を使わず、トレモロは適用しない（[2.2節](#22-非対象)）。
 
 ---
 

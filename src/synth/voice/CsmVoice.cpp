@@ -10,11 +10,6 @@
 #include "isr.h"
 #include "csm_ipc.h"
 
-//#define ENABLE_INTERPOLATION
-#ifdef ENABLE_INTERPOLATION
-constexpr int INTERPOLATE = 4;
-#endif
-
 namespace {
 
 /** 話題ごとの frame_data シンボル区間（開始インデックスと長さ） */
@@ -24,18 +19,18 @@ struct VoiceSpan {
 };
 
 constexpr VoiceSpan kVoiceSpans[] = {
-    {  3, 27}, // T
-    { 27, 27}, // E
-    { 50, 27}, // C
-    { 78, 27}, // H
-    { 95, 27}, // N
-    {130, 27}, // O
-    {158, 25}, // P
-    {182, 27}, // O
-    {210, 24}, // L
-    {229, 27}, // I
-    {256, 27}, // S
-    {340, 48}, // TOKIO
+    {  6, 54}, // T
+    { 54, 54}, // E
+    {100, 54}, // C
+    {156, 54}, // H
+    {190, 54}, // N
+    {260, 54}, // O
+    {316, 50}, // P
+    {364, 54}, // O
+    {420, 48}, // L
+    {458, 54}, // I
+    {512, 54}, // S
+    {680, 96}, // TOKIO
 };
 constexpr int kVoiceSpanCount = static_cast<int>(sizeof(kVoiceSpans) / sizeof(kVoiceSpans[0]));
 
@@ -55,14 +50,18 @@ constexpr bool AllSpansInRange() {
 }
 static_assert(AllSpansInRange(), "kVoiceSpans must fit within frame_data[]");
 
-/** Timer B リロード値（VOICE.dat の FRAME_PERIOD と補間設定に連動） */
+// INTERPOLATE（1 フレームを補間する分割数、1 は補間なし）は VOICE.dat が定義する
+static_assert(INTERPOLATE >= 1, "INTERPOLATE in VOICE.dat must be 1 or more");
+
+/** @brief 補間 1 段あたりの Timer B のカウント数（1 カウント 288us） */
+constexpr float TimerBCountPerStep() {
+    return 125.f * static_cast<float>(FRAME_PERIOD) / (static_cast<float>(INTERPOLATE) * 36.f);
+}
+static_assert(TimerBCountPerStep() <= 256.f, "FRAME_PERIOD / INTERPOLATE exceeds the Timer B range");
+
+/** Timer B リロード値（VOICE.dat の FRAME_PERIOD と INTERPOLATE に連動） */
 constexpr uint8_t TimerBReloadByte() {
-#ifdef ENABLE_INTERPOLATION
-    return static_cast<uint8_t>(256.f - 125.f * static_cast<float>(FRAME_PERIOD) /
-                                                     (static_cast<float>(INTERPOLATE) * 36.f));
-#else
-    return static_cast<uint8_t>(256.f - 125.f * static_cast<float>(FRAME_PERIOD) / 36.f);
-#endif
+    return static_cast<uint8_t>(256.f - TimerBCountPerStep());
 }
 
 }  // namespace
@@ -326,44 +325,67 @@ void CsmVoice::phraseSetupFromKey(bool isFirst) {
     lastFrame   = frame + span.length;
     isLastFrame = false;
     data        = frame_format{};
+    // 補間の起点は消音（TL=0 は最大音量なので、0 から補間すると発音直後が大きくなる）
+    for (auto& tl : data.TL) {
+        tl = 0x7f;
+    }
 }
 
 uint16_t CsmVoice::loadFramePitchAndMarkLast() {
     uint16_t pitch = frame_data[frame].Pitch;
+    // 最終フレームの補間を最後のステップまで再生してから終了する
+    const bool isLastStep = (interp_count == INTERPOLATE - 1);
 #if 1
     if (frame == lastFrame) {
         pitch &= 0x7fff;
-        isLastFrame = true;
+        isLastFrame = isLastStep;
     }
 #else
     // Pitchの最上位ビットが立っている場合は最終フレーム
     if (pitch & 0x8000) {
         pitch &= 0x7fff;
-        isLastFrame = true;
+        isLastFrame = isLastStep;
     }
 #endif
     return pitch;
 }
 
-#ifdef ENABLE_INTERPOLATION
-void CsmVoice::interpolationAccumulate(uint16_t pitch_from_table) {
+namespace {
+
+/** @brief from から to へ INTERPOLATE 段で直線補間したときの step 段目（0 始まり）の値
+ *  @details 段ごとに起点から計算し直すので、差が INTERPOLATE より小さくても途中の段で値が動き、
+ *           最後の段（step = INTERPOLATE - 1）は必ず to になる。
+ */
+constexpr int32_t InterpolateValue(int32_t from, int32_t to, int step) {
+    return from + (to - from) * (step + 1) / INTERPOLATE;
+}
+
+}  // namespace
+
+void CsmVoice::interpolateStep(uint16_t pitch_from_table) {
     if (interp_count == 0) {
-        // 差分の計算
-        diff.Pitch = (pitch_from_table - data.Pitch) / INTERPOLATE;
-        for (int j = 0; j < operators; j++) {
-            diff.TL[j]   = (frame_data[frame].TL[j] - data.TL[j]) / INTERPOLATE;
-            diff.Freq[j] = (frame_data[frame].Freq[j] - data.Freq[j]) / INTERPOLATE;
-        }
+        // 補間の起点は直前のフレームの値（再生開始時は phraseSetupFromKey() の初期値）
+        from = data;
     }
 
-    // 線形補間
-    data.Pitch += diff.Pitch;
+    // ピッチ (Timer A)
+    //   無声フレームの Pitch 0 は Timer A の最長周期にあたり、ピッチ周期ではないので、
+    //   有声と無声の境界では補間しない。
+    //   有声→無声は最後の段まで有声のピッチを保ち、無声→有声は最初の段から有声のピッチにする。
+    if (pitch_from_table == 0) {
+        data.Pitch = (interp_count == INTERPOLATE - 1) ? 0 : from.Pitch;
+    } else if (from.Pitch == 0) {
+        data.Pitch = pitch_from_table;
+    } else {
+        data.Pitch = static_cast<uint16_t>(InterpolateValue(from.Pitch, pitch_from_table, interp_count));
+    }
+
+    // 振幅 (Total Level) と周波数
     for (int j = 0; j < operators; j++) {
-        data.TL[j] += diff.TL[j];
-        data.Freq[j] += diff.Freq[j];
+        data.TL[j]   = static_cast<uint8_t>(InterpolateValue(from.TL[j], frame_data[frame].TL[j], interp_count));
+        data.Freq[j] = static_cast<uint16_t>(InterpolateValue(from.Freq[j], frame_data[frame].Freq[j], interp_count));
     }
 }
-#endif
 
 void CsmVoice::writeFrameParametersToModules(uint16_t timer_a_pitch) {
     // フレームパラメータの更新
@@ -378,29 +400,31 @@ void CsmVoice::writeFrameParametersToModules(uint16_t timer_a_pitch) {
                 continue;
             }
 
-#ifdef ENABLE_INTERPOLATION
-            const uint8_t tl = static_cast<uint8_t>(data.TL[n]);
-#else
-            const uint8_t tl = frame_data[frame].TL[n];
-#endif
-            modules[dock]->fm_set_total_level(2, op, tl);  // 振幅
+            const uint8_t  tl   = data.TL[n];
+            const uint16_t freq = data.Freq[n];
 
-            uint16_t fnum = 0;
-            for (int blk = 5; blk >= 0; blk--) {
-                // f = 72 * csm_f * (2**20) / 4000000 / (2 ** (blk - 1))
-#ifdef ENABLE_INTERPOLATION
-                const uint32_t f = ((uint32_t)38 * data.Freq[n]) >> blk;
-#else
-                const uint32_t f = ((uint32_t)38 * frame_data[frame].Freq[n]) >> blk;
-#endif
-                if (f < 2048) {
-                    fnum = static_cast<uint16_t>(((blk << 11) | f) & 0x3fff);
-                    break;
-                }
-            }
-            modules[dock]->fm_set_fnumber_ch3(op, fnum >> 8, fnum & 0xff);  // 周波数
+            uint16_t     fnum      = 0;
+            const bool   isInRange = CalcFNumber(freq, fnum);
+            // BLOCK 7でも表現できない周波数(約6.9kHz以上)のオペレータは消音する
+            modules[dock]->fm_set_total_level(2, op, isInRange ? tl : 0x7f);  // 振幅
+            modules[dock]->fm_set_fnumber_ch3(op, fnum >> 8, fnum & 0xff);    // 周波数
         }
     }
+}
+
+bool CsmVoice::CalcFNumber(uint16_t freq, uint16_t& fnum) {
+    // F-Number = csm_f * (2**20) / fs / (2 ** (blk - 1)),  fs = 55.5kHz（YM2203 は 4MHz/72、YM2608 は 8MHz/144）
+    //          = 37.75 * csm_f / (2 ** blk),  37.75 = 2416 / 64
+    const uint32_t f64 = static_cast<uint32_t>(2416) * freq;
+    for (int blk = 0; blk <= 7; blk++) {
+        const uint32_t f = f64 >> (blk + 6);
+        if (f < 2048) {
+            fnum = static_cast<uint16_t>((blk << 11) | f);
+            return true;
+        }
+    }
+    fnum = 0;
+    return false;
 }
 
 void CsmVoice::restartTimersAllDocks() {
@@ -417,14 +441,11 @@ void CsmVoice::restartTimersAllDocks() {
 }
 
 void CsmVoice::advanceContentStep() {
-#ifdef ENABLE_INTERPOLATION
-    if (interp_count++ == INTERPOLATE) {
+    // 1 フレームを INTERPOLATE 回の更新で再生する
+    if (++interp_count == INTERPOLATE) {
         interp_count = 0;
         frame++;
     }
-#else
-    frame++;
-#endif
 }
 
 bool CsmVoice::update(bool isFirst) {
@@ -432,12 +453,8 @@ bool CsmVoice::update(bool isFirst) {
 
     const uint16_t pitch_table = loadFramePitchAndMarkLast();
 
-#ifdef ENABLE_INTERPOLATION
-    interpolationAccumulate(pitch_table);
+    interpolateStep(pitch_table);
     writeFrameParametersToModules(data.Pitch);
-#else
-    writeFrameParametersToModules(pitch_table);
-#endif
 
     restartTimersAllDocks();
     advanceContentStep();

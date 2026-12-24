@@ -29,13 +29,8 @@ private:
     int lastFrame;     // 最終フレーム
     bool isLastFrame;  // 最終フレームフラグ
 
-    struct frame_format data;  // CSM音声データ
-    struct diff_format {
-        int16_t Pitch;
-        int16_t TL[CSM_N];
-        int16_t Freq[CSM_N];
-    };
-    struct diff_format diff;  // フレーム補完用データ
+    struct frame_format data;  // チップへ書く値（補間後）
+    struct frame_format from;  // 補間の起点（直前のフレームの値）
 
     // CSM playback state is owned by CsmFrameTask.
     bool running;
@@ -177,6 +172,15 @@ public:
     // Debug
     void dump() override;
 
+    /**
+     * @brief 周波数から CH3 の BLOCK / F-Number を求める
+     * @param freq  周波数 (Hz)
+     * @param fnum  [out] (BLOCK << 11) | F-Number。範囲外のときは 0
+     * @return true:BLOCK 7 までで表現できた（約 6.9kHz まで）
+     * @details F-Number が 11bit に収まる最小の BLOCK を選ぶ
+     */
+    static bool CalcFNumber(uint16_t freq, uint16_t& fnum);
+
 private:
     void stop_playback_locked();
 
@@ -195,9 +199,7 @@ private:
 
     void phraseSetupFromKey(bool isFirst);
     uint16_t loadFramePitchAndMarkLast();
-#ifdef ENABLE_INTERPOLATION
-    void interpolationAccumulate(uint16_t pitch_from_table);
-#endif
+    void interpolateStep(uint16_t pitch_from_table);  // INTERPOLATE は VOICE.dat が定義する
     void writeFrameParametersToModules(uint16_t timer_a_pitch);
     void restartTimersAllDocks();
     void advanceContentStep();
