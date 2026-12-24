@@ -27,8 +27,8 @@
 /*********************************************************
  * Shared variables
  *********************************************************/
-volatile uint8_t Debugger::gDEBUG_LEVEL = 0;
-volatile bool Debugger::gMidiMode       = true;
+volatile uint8_t Debugger::gDEBUG_LEVEL  = 0;
+volatile bool Debugger::gMidiMode        = true;
 volatile bool Debugger::gMidiPanelMode   = true;
 
 /*********************************************************
