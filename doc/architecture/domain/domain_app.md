@@ -15,7 +15,7 @@ classDiagram
         +main() int
         Platform init / Module detect
         MidiFactory / MidiProcessor setup
-        MidiIpcInitialize / CsmIpcInitialize
+        MidiIpcInitialize / CsmIpcInitialize / CsmBankInitialize
         xTaskCreateAffinitySet（有効な機能のタスクを生成）
         vTaskStartScheduler
     }
@@ -44,7 +44,7 @@ classDiagram
 
     class CsmEventSink {
         <<implements ICsmEventSink>>
-        +SignalCsmStart(note, program, volume, lr)
+        +SignalCsmStart(phrase, note, program, volume, lr)
         +SignalCsmStop()
     }
 
@@ -54,10 +54,21 @@ classDiagram
         MidiStreamAssembler::PushByte
     }
 
-    class UsbMidiStreamSink {
+    class MidiIpcStreamSink {
         <<implements IMidiStreamSink（midi層）>>
         OnMidiEvent → Enqueue
         OnProfileReset / OnVendorSysEx
+    }
+
+    class UsbMidiStreamSink {
+        OnVendorSysEx → csm_bank_service
+        CSM_STATUS を USB へ送信
+    }
+
+    class csm_bank_service {
+        <<module>>
+        +CsmBankInitialize() bool
+        +CsmBankHandleSysEx(source, cmd, payload, len, status) bool
     }
 
     class MidiEngineTask {
@@ -101,7 +112,6 @@ classDiagram
 
     class Debugger {
         <<module>>
-        +HandleSysEx(data, len)
         Console cmds (stats / dump / rmix / trim ...)
     }
 
@@ -119,18 +129,21 @@ classDiagram
     main ..> DebugTask : creates
     main ..> SmfPlayerTask : creates
     main ..> InfoScreenTask : creates
+    MidiIpcStreamSink <|-- UsbMidiStreamSink
     UsbMidiTask --> UsbMidiStreamSink : owns
+    UsbMidiStreamSink --> csm_bank_service : 登録・消去
+    csm_bank_service --> CsmSysExReceiver : ミューテックスで直列化（synth層、詳細はdomain_synth.md）
+    SmfPlayerTask --> MidiIpcStreamSink : owns
     UsbMidiTask --> MidiStreamAssembler : PushByte（midi層、詳細はdomain_midi.md）
-    UsbMidiStreamSink --> midi_ipc : enqueue
+    MidiIpcStreamSink --> midi_ipc : enqueue
     MidiEngineTask --> midi_ipc : drain
     MidiPanelTask --> midi_ipc : bitmap / Reset
     InfoScreenTask --> midi_ipc : Reset 通知
-    SmfPlayerTask --> midi_ipc : enqueue
+    SmfPlayerTask --> midi_ipc : All Notes Off
     SmfPlayerTask ..> InfoScreenTask : Notify*
     CsmFrameTask --> csm_ipc : wait
     CsmEventSink --> csm_ipc : forwards
     main ..> CsmEventSink : CsmVoiceへ注入
-    UsbMidiStreamSink --> Debugger : SysEx
     DebugTask --> Debugger
 ```
 
@@ -140,9 +153,11 @@ classDiagram
 | `midi_ipc` | `midi_ipc.h/cpp` | MIDI 用 Core 間キュー、単一 FIFO、統計 |
 | `csm_ipc` | `csm_ipc.h/cpp` | CSM フレームイベントキューとシグナル API |
 | `CsmEventSink` | `csm_ipc.h/cpp` | `synth` の `ICsmEventSink` を実装し `CsmSignalStart`/`CsmSignalStop` へ転送（[design_csm_frame.md](../../synth/design_csm_frame.md)） |
-| `UsbMidiStreamSink` | `usb_midi_task.cpp` | `midi` の `IMidiStreamSink` を実装し、確定したイベント/SysExをIPCキュー送信・`Debugger::HandleSysEx`へ転送（バイトストリーム組立自体は`MidiStreamAssembler`、[domain_midi.md](domain_midi.md)参照） |
+| `MidiIpcStreamSink` | `midi_ipc_stream_sink.h` | `midi` の `IMidiStreamSink` を実装し、確定したイベントとリセットを IPC キューへ送る。USB 受信と SMF 再生で共用する（バイトストリーム組立自体は`MidiStreamAssembler`、[domain_midi.md](domain_midi.md)参照） |
+| `UsbMidiStreamSink` | `usb_midi_task.cpp` | USB 用の sink。独自拡張 SysEx を `csm_bank_service` に渡し、結果を USB MIDI でホストへ返す |
+| `csm_bank_service` | `csm_bank_service.h/cpp` | CSM ユーザーバンクの登録・消去を 1 メッセージずつ直列にし、消去では回収を待つ（[design_csm_user_bank.md](../../synth/design_csm_user_bank.md)） |
 | 各タスク | `*_task.h/cpp` | [design_concurrency.md](../design_concurrency.md) のタスク構成を実装 |
 | `InfoScreenTask` | `info_screen_task.h/cpp` | LCD のステータス行と、LcdMenu によるジョイスティック操作メニューの駆動 |
 | `app/ui` | `ui/` | LcdMenu の画面定義（`menu_screens` と画面ごとの `screen_*`）とジョイスティック入力アダプタ（`JoystickInputAdapter`）。`extern/LcdMenu` を直接扱う（[design_display_menu.md](../../display/design_display_menu.md)） |
-| `Debugger` | `debugger.h/cpp` | 対話型デバッガ・独自 SysEx 処理 |
+| `Debugger` | `debugger.h/cpp` | 対話型デバッガ |
 | `task_config.h` | — | タスクの優先度・スタック・Core Affinity の唯一の定義元。ビルド時設定の `src/config.h` は app ドメインに属さない（[architecture.md](../architecture.md#7-build-time-switch)） |

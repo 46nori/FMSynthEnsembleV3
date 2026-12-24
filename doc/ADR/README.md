@@ -14,6 +14,7 @@
 | [0006](0006-voice-dat-decimation-4.md) | VOICE.dat を、音声を 1/4 に間引いた CSM 分析で生成する | 採用 |
 | [0007](0007-csm-interpolation-steps-from-analysis.md) | CSM の補間の分割数を分析時に決め、VOICE.dat に持たせる | 採用 |
 | [0008](0008-voice-dat-frame-period-10ms.md) | VOICE.dat をフレーム周期 10ms、ピッチ軌跡の補正ありで生成する | 採用 |
+| [0009](0009-csm-user-bank-block-pool.md) | CSM のユーザーデータを固定長ブロックに置き、登録表でバンクに割り当てる | 採用 |
 
 ## 書き方
 

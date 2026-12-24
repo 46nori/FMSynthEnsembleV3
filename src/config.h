@@ -64,10 +64,15 @@ constexpr int MENU_MAX_SMF_FILES = 255;
 // 無効にすると、古い発音が残っている間は新しい発音を開始できなくなるため、通常は有効にする
 #define ENABLE_CSM_START_PREEMPT               1
 
-// CSM NoteOffでCSM Voiceの発音を直ちに止める
-// 有効にすると十分な時間KeyOnをキープしないと発音し切らずに途切れてしまうため、通常は無効にする。
-// All Sound Off / ForceOff / Reset / ボイス奪取では本フラグに関わらず常に停止する。
-#define ENABLE_CSM_STOP_IMMEDIATE              0
+// CSM ユーザーバンクに登録できるフレーズ数 (1-128)
+#define CSM_USER_PHRASE_MAX                    128
+
+// CSM ユーザーバンクのデータ領域のブロック数 (1-16383)
+// 1ブロックにつき約 242 バイトの RAM を使う。
+#define CSM_USER_BLOCK_COUNT                   256
+
+// 止まった CSM データの転送を、別の送り元が破棄できるようになるまでの時間(ms) (100 以上)
+#define CSM_USER_TRANSFER_TIMEOUT_MS           1000
 
 // ------------------------------
 // エフェクト関連

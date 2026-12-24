@@ -9,62 +9,8 @@
 #include "config.h"
 #include "isr.h"
 #include "csm_ipc.h"
-
-namespace {
-
-/** 話題ごとの frame_data シンボル区間（開始インデックスと長さ） */
-struct VoiceSpan {
-    int start;
-    int length;
-};
-
-constexpr VoiceSpan kVoiceSpans[] = {
-    {  6, 54}, // T
-    { 54, 54}, // E
-    {100, 54}, // C
-    {156, 54}, // H
-    {190, 54}, // N
-    {260, 54}, // O
-    {316, 50}, // P
-    {364, 54}, // O
-    {420, 48}, // L
-    {458, 54}, // I
-    {512, 54}, // S
-    {680, 96}, // TOKIO
-};
-constexpr int kVoiceSpanCount = static_cast<int>(sizeof(kVoiceSpans) / sizeof(kVoiceSpans[0]));
-
-constexpr int kFrameDataCount = static_cast<int>(sizeof(frame_data) / sizeof(frame_data[0]));
-
-/** @brief kVoiceSpans の全区間が frame_data[] の範囲に収まっているか
- *  @details VOICE.dat 再生成時に区間がはみ出すと frame_data[frame] の配列外
- *           読み出しになるため、ビルド時に検出する。
- */
-constexpr bool AllSpansInRange() {
-    for (const auto& s : kVoiceSpans) {
-        if (s.start < 0 || s.length < 0 || s.start + s.length >= kFrameDataCount) {
-            return false;
-        }
-    }
-    return true;
-}
-static_assert(AllSpansInRange(), "kVoiceSpans must fit within frame_data[]");
-
-// INTERPOLATE（1 フレームを補間する分割数、1 は補間なし）は VOICE.dat が定義する
-static_assert(INTERPOLATE >= 1, "INTERPOLATE in VOICE.dat must be 1 or more");
-
-/** @brief 補間 1 段あたりの Timer B のカウント数（1 カウント 288us） */
-constexpr float TimerBCountPerStep() {
-    return 125.f * static_cast<float>(FRAME_PERIOD) / (static_cast<float>(INTERPOLATE) * 36.f);
-}
-static_assert(TimerBCountPerStep() <= 256.f, "FRAME_PERIOD / INTERPOLATE exceeds the Timer B range");
-
-/** Timer B リロード値（VOICE.dat の FRAME_PERIOD と INTERPOLATE に連動） */
-constexpr uint8_t TimerBReloadByte() {
-    return static_cast<uint8_t>(256.f - TimerBCountPerStep());
-}
-
-}  // namespace
+#include "csm/BuiltinCsmPhrases.h"
+#include "csm/CsmUserBank.h"
 
 CsmVoice::CsmVoice(std::array<OpnBase*, 4>& modules, int id)
     : Voice(true, id),  // CSM type
@@ -75,6 +21,7 @@ CsmVoice::CsmVoice(std::array<OpnBase*, 4>& modules, int id)
       dock_indices{},
       frame(0),
       interp_count(0),
+      interpolate(1),
       lastFrame(0),
       isLastFrame(false),
       running(false) {
@@ -146,9 +93,8 @@ void CsmVoice::NoteOn(int note, int32_t bk_program, int volume, ChannelEffects& 
     (void)effect;
     (void)vib_cents;
     (void)trem_atten;
-    if (event_sink_) {
-        event_sink_->SignalCsmStart(note, bk_program, volume, lr);
-    }
+    key = note;
+    (void)requestStart(note, bk_program, volume, lr);
 }
 
 bool CsmVoice::TryRetrigger(int note, int32_t program, int vol, ChannelEffects& effect, uint8_t lr,
@@ -156,19 +102,42 @@ bool CsmVoice::TryRetrigger(int note, int32_t program, int vol, ChannelEffects& 
     (void)effect;
     (void)vib_cents;
     (void)trem_atten;
+    if (!requestStart(note, program, vol, lr)) {
+        return false;  // 前の発音が続くので、その Note Off を受けられるように key を変えない
+    }
     key = note;
     SetProgram(program);
     SetVolume(vol, 0);
-    if (event_sink_) {
-        event_sink_->SignalCsmStart(note, program, vol, lr);
+    return true;
+}
+
+bool CsmVoice::requestStart(int note, int32_t program, int vol, uint8_t lr) {
+    const auto start = [&](const CsmPhrase& phrase) {
+        stop_on_note_off_ = phrase.GetParams().stop_on_note_off;
+        if (event_sink_) {
+            event_sink_->SignalCsmStart(phrase, note, program, vol, lr);
+        }
+    };
+
+    if (!CsmUserBank::IsUserProgram(program)) {
+        start(GetBuiltinCsmPhrase(note));
+        return true;
     }
+    CsmUserBank& bank = CsmUserBank::GetInstance();
+    const CsmPhrase* phrase = bank.Select(program, note);
+    if (phrase == nullptr) {
+        return false;
+    }
+    start(*phrase);
+    // CsmFrameTask は優先度が高いので、ここでは BeginUse() が済んでいる
+    bank.ClearSelection();
     return true;
 }
 
 void CsmVoice::NoteOff() {
-#if ENABLE_CSM_STOP_IMMEDIATE != 0
-    ForceOff();
-#endif
+    if (stop_on_note_off_) {
+        ForceOff();
+    }
 }
 
 void CsmVoice::ForceOff() {
@@ -190,7 +159,6 @@ void CsmVoice::SetPan(uint8_t lr) {
 
 void CsmVoice::Init() {
     static_assert(CSM_N_MAX >= 1 && CSM_N_MAX <= 16, "CSM_N_MAX must be in range 1..16.");
-    static_assert(CSM_N <= CSM_N_MAX, "CSM_N must not exceed CSM_N_MAX.");
 
     // CSM対応モジュールが1台も無い場合は初期化をスキップする
     if (num_modules == 0) {
@@ -201,23 +169,10 @@ void CsmVoice::Init() {
     const int required = (CSM_N_MAX - 1) / 4 + 1;
     num_modules = (required < num_modules) ? required : num_modules;
 
-    // 実際に使用するオペレータ数
-    operators = CSM_N;
-    const int max_operators = num_modules * 4;
-    if (operators > max_operators) {
-        operators = max_operators;
-    }
-    if (operators < 4) {
-        operators = 4;
-    }
-
     // 使用するFM音源モジュールのCH3を初期化 (使用するモジュールのみ)
     for (int d = 0; d < num_modules; d++) {
         init_ch3(*modules[dock_indices[d]]);
     }
-
-    // フレーム周期をTimer Bに設定
-    modules[modTB]->set_timer_b(TimerBReloadByte());
 }
 
 void CsmVoice::AttachIrq() {
@@ -229,34 +184,36 @@ void CsmVoice::AttachIrq() {
     Platform::AttachIsrCallback(FM_IRQ, &CsmVoice::IrqTickThunk, this);
 }
 
-void CsmVoice::UpdateFrame(bool isFirst) {
-    if (isFirst) {
-        running = true;
-        update(true);
-        return;
-    }
-
+void CsmVoice::UpdateFrame() {
     if (!running) {
         return;
     }
 
-    if (isLastFrame) {
-        // 最終フレームなのでTimerB割り込み信号の発生を停止
+    if (isLastFrame || phrase_->IsRevoked()) {
+        // 最終フレームか、データが消去されたのでTimerB割り込み信号の発生を停止
         stop_playback_locked();
         running = false;
     } else {
-        // 2回目以降の更新処理
-        update(false);
+        update();
     }
 }
 
-void CsmVoice::Start(int note, int32_t program, int vol, uint8_t lr) {
+void CsmVoice::Start(const CsmPhrase& phrase, int note, int32_t program, int vol, uint8_t lr) {
     Stop();
     key = note;
     SetProgram(program);
     SetVolume(vol, 0);
     SetPan(lr);
-    UpdateFrame(true);
+
+    phrase_ = &phrase;
+    phrase_->BeginUse(note);
+    if (phrase_->IsRevoked()) {
+        Stop();  // 発音を依頼してからここまでの間に消去された
+        return;
+    }
+    setupPhrase();
+    running = true;
+    update();
 }
 
 bool CsmVoice::IsFrameOver() {
@@ -285,6 +242,11 @@ void CsmVoice::stop_playback_locked() {
     frame        = 0;
     interp_count = 0;
     lastFrame    = 0;
+
+    if (phrase_ != nullptr) {
+        phrase_->EndUse();
+        phrase_ = nullptr;
+    }
 }
 
 void CsmVoice::init_ch3(OpnBase& opn) {
@@ -314,85 +276,85 @@ void CsmVoice::init_ch3(OpnBase& opn) {
     opn.fm_set_output_lr(ch3, 0xc0);  // LR両方に出力(YM2608の場合)
 }
 
-void CsmVoice::phraseSetupFromKey(bool isFirst) {
-    // 初回呼び出し処理
-    if (!isFirst) {
-        return;
-    }
-    interp_count = 0;
-    const VoiceSpan& span = kVoiceSpans[key % kVoiceSpanCount];
-    frame       = span.start;
-    lastFrame   = frame + span.length;
-    isLastFrame = false;
-    data        = frame_format{};
-    // 補間の起点は消音（TL=0 は最大音量なので、0 から補間すると発音直後が大きくなる）
-    for (auto& tl : data.TL) {
-        tl = 0x7f;
+void CsmVoice::muteOperators() {
+    for (int d = 0; d < num_modules; d++) {
+        for (uint8_t op = 0; op < 4; op++) {
+            modules[dock_indices[d]]->fm_set_total_level(2, op, 0x7f);
+        }
     }
 }
 
-uint16_t CsmVoice::loadFramePitchAndMarkLast() {
-    uint16_t pitch = frame_data[frame].Pitch;
-    // 最終フレームの補間を最後のステップまで再生してから終了する
-    const bool isLastStep = (interp_count == INTERPOLATE - 1);
-#if 1
-    if (frame == lastFrame) {
-        pitch &= 0x7fff;
-        isLastFrame = isLastStep;
+void CsmVoice::setupPhrase() {
+    const CsmPhraseParams& params = phrase_->GetParams();
+
+    interpolate  = params.interpolate;
+    lastFrame    = params.frame_count - 1;
+    frame        = 0;
+    interp_count = 0;
+    isLastFrame  = false;
+
+    // 予約したオペレータに入らない分は鳴らさない
+    operators = params.csm_n;
+    if (operators > num_modules * 4) {
+        operators = num_modules * 4;
     }
-#else
-    // Pitchの最上位ビットが立っている場合は最終フレーム
-    if (pitch & 0x8000) {
-        pitch &= 0x7fff;
-        isLastFrame = isLastStep;
+
+    // 補間の起点は消音（TL=0 は最大音量なので、0 から補間すると発音直後が大きくなる）
+    data = CsmFrame{};
+    for (auto& tl : data.tl) {
+        tl = 0x7f;
     }
-#endif
-    return pitch;
+
+    // このデータで使わないオペレータに、前に鳴らしたデータの音量を残さない
+    muteOperators();
+
+    if (num_modules > 0) {
+        modules[modTB]->set_timer_b(static_cast<uint8_t>(kCsmTimerBCountMax - params.timer_b_count));
+    }
 }
 
 namespace {
 
-/** @brief from から to へ INTERPOLATE 段で直線補間したときの step 段目（0 始まり）の値
- *  @details 段ごとに起点から計算し直すので、差が INTERPOLATE より小さくても途中の段で値が動き、
- *           最後の段（step = INTERPOLATE - 1）は必ず to になる。
+/** @brief from から to へ steps 段で直線補間したときの step 段目（0 始まり）の値
+ *  @details 段ごとに起点から計算し直すので、差が steps より小さくても途中の段で値が動き、
+ *           最後の段（step = steps - 1）は必ず to になる。
  */
-constexpr int32_t InterpolateValue(int32_t from, int32_t to, int step) {
-    return from + (to - from) * (step + 1) / INTERPOLATE;
+constexpr int32_t InterpolateValue(int32_t from, int32_t to, int step, int steps) {
+    return from + (to - from) * (step + 1) / steps;
 }
 
 }  // namespace
 
-void CsmVoice::interpolateStep(uint16_t pitch_from_table) {
-    if (interp_count == 0) {
-        // 補間の起点は直前のフレームの値（再生開始時は phraseSetupFromKey() の初期値）
-        from = data;
-    }
+void CsmVoice::interpolateStep() {
+    const auto lerp = [this](int32_t start, int32_t end) {
+        return InterpolateValue(start, end, interp_count, interpolate);
+    };
 
     // ピッチ (Timer A)
-    //   無声フレームの Pitch 0 は Timer A の最長周期にあたり、ピッチ周期ではないので、
+    //   無声フレームの 0 は Timer A の最長周期にあたり、ピッチ周期ではないので、
     //   有声と無声の境界では補間しない。
     //   有声→無声は最後の段まで有声のピッチを保ち、無声→有声は最初の段から有声のピッチにする。
-    if (pitch_from_table == 0) {
-        data.Pitch = (interp_count == INTERPOLATE - 1) ? 0 : from.Pitch;
-    } else if (from.Pitch == 0) {
-        data.Pitch = pitch_from_table;
+    if (target.timer_a == 0) {
+        data.timer_a = (interp_count == interpolate - 1) ? 0 : from.timer_a;
+    } else if (from.timer_a == 0) {
+        data.timer_a = target.timer_a;
     } else {
-        data.Pitch = static_cast<uint16_t>(InterpolateValue(from.Pitch, pitch_from_table, interp_count));
+        data.timer_a = static_cast<uint16_t>(lerp(from.timer_a, target.timer_a));
     }
 
     // 振幅 (Total Level) と周波数
     for (int j = 0; j < operators; j++) {
-        data.TL[j]   = static_cast<uint8_t>(InterpolateValue(from.TL[j], frame_data[frame].TL[j], interp_count));
-        data.Freq[j] = static_cast<uint16_t>(InterpolateValue(from.Freq[j], frame_data[frame].Freq[j], interp_count));
+        data.tl[j]   = static_cast<uint8_t>(lerp(from.tl[j], target.tl[j]));
+        data.freq[j] = static_cast<uint16_t>(lerp(from.freq[j], target.freq[j]));
     }
 }
 
-void CsmVoice::writeFrameParametersToModules(uint16_t timer_a_pitch) {
+void CsmVoice::writeFrameParametersToModules() {
     // フレームパラメータの更新
     // dock_indices[d] が物理Dockインデックス (非nullのみ保証済み、nullチェック不要)
     for (int d = 0; d < num_modules; d++) {
         const int dock = dock_indices[d];
-        modules[dock]->set_timer_a(timer_a_pitch);  // ピッチ (Timer A)
+        modules[dock]->set_timer_a(data.timer_a);  // ピッチ (Timer A)
 
         for (uint8_t op = 0; op < 4; op++) {
             const int n = d * 4 + op;
@@ -400,8 +362,8 @@ void CsmVoice::writeFrameParametersToModules(uint16_t timer_a_pitch) {
                 continue;
             }
 
-            const uint8_t  tl   = data.TL[n];
-            const uint16_t freq = data.Freq[n];
+            const uint8_t  tl   = data.tl[n];
+            const uint16_t freq = data.freq[n];
 
             uint16_t     fnum      = 0;
             const bool   isInRange = CalcFNumber(freq, fnum);
@@ -441,24 +403,27 @@ void CsmVoice::restartTimersAllDocks() {
 }
 
 void CsmVoice::advanceContentStep() {
-    // 1 フレームを INTERPOLATE 回の更新で再生する
-    if (++interp_count == INTERPOLATE) {
+    // 1 フレームを interpolate 回の更新で再生する
+    if (++interp_count == interpolate) {
         interp_count = 0;
         frame++;
     }
 }
 
-bool CsmVoice::update(bool isFirst) {
-    phraseSetupFromKey(isFirst);
+void CsmVoice::update() {
+    if (interp_count == 0) {
+        // 補間の起点は直前のフレームの値（再生開始時は setupPhrase() の初期値）
+        from = data;
+        phrase_->ReadFrame(frame, target);
+    }
+    // 最終フレームの補間を最後の段まで再生してから終了する
+    isLastFrame = (frame == lastFrame) && (interp_count == interpolate - 1);
 
-    const uint16_t pitch_table = loadFramePitchAndMarkLast();
-
-    interpolateStep(pitch_table);
-    writeFrameParametersToModules(data.Pitch);
+    interpolateStep();
+    writeFrameParametersToModules();
 
     restartTimersAllDocks();
     advanceContentStep();
-    return isLastFrame;
 }
 
 void CsmVoice::dump() {

@@ -65,8 +65,6 @@ CSM は実行時スイッチではなく、`src/config.h` のビルド時定数�
 
 リザーブされた CH3 は NoteVoice にならない。**メロディ FM の最大同時発音 = 各チップの FM ch 合計 − リザーブした CH3 の数**。CSM ボイス自体は別枠 1 個。
 
-Note On の先取りや Note Off 即停止は同ファイルの `ENABLE_CSM_START_PREEMPT` / `ENABLE_CSM_STOP_IMMEDIATE`。詳細は [design_csm_frame.md](../synth/design_csm_frame.md)。
-
 ## 5. 構成例
 
 「FM」はメロディ NoteVoice 数（CSM 既定オン時は CH3 リザーブ後）。リズム / パネル / CSM は機能の可否。

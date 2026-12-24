@@ -5,49 +5,75 @@
 // See LICENSE file for details.
 //
 #include "usb_midi_task.h"
+#include <array>
+#include <cstddef>
 #include <cstdint>
 #include "FreeRTOS.h"
 #include "task.h"
-#include "midi_ipc.h"
+#include "midi_ipc_stream_sink.h"
 #include "tusb.h"
 #include "config.h"
 #include "debugger.h"
 #include "MidiStreamAssembler.h"
 
-#include "pico/time.h"
-
-#if BUILD_I2C_DISPLAY
-#include "info_screen_task.h"
+#if ENABLE_CSM
+#include "csm_bank_service.h"
 #endif
 
 namespace {
 
-// バイトストリーム組立（runningStatus管理・SysEx組立・暗黙終了）は
-// MidiStreamAssembler(src/midi/)に切り出し済み。ここではIPC送信・
-// Debugger呼び出しなどpico-sdk/FreeRTOS依存の副作用だけを担う。
-class UsbMidiStreamSink : public IMidiStreamSink {
+#if ENABLE_CSM
+/**
+ * @brief CSM_STATUS を USB MIDI でホストへ送る
+ * @details 送信バッファに入りきらなかった残りは Pump() で続きを送る。
+ *          送り終わる前に次の結果が来たら、新しいほうを捨てる（受信処理を待たせない）。
+ */
+class CsmStatusSender {
 public:
-    void OnMidiEvent(const MidiEvent& event) override {
-        MidiEvent evt = event;
-        evt.timestamp_us = static_cast<uint32_t>(time_us_64());
-        (void)MidiIpcSendMidiEvent(evt);
-#if BUILD_I2C_DISPLAY
-        InfoScreen::NotifyPlay();
-#endif
+    void Send(const CsmSysExStatus& status) {
+        Pump();
+        if (pos_ < message_.size()) {
+            return;
+        }
+        message_ = EncodeCsmStatus(status);
+        pos_     = 0;
+        Pump();
     }
 
-    void OnProfileReset() override {
-        MidiControlEvent ctl{};
-        ctl.type = MidiControlType::Reset;
-        ctl.channel = 0;
-        ctl.timestamp_us = 0;
-        (void)MidiIpcSendMidiControl(ctl);
+    void Pump() {
+        if (pos_ >= message_.size()) {
+            return;
+        }
+        if (!tud_mounted()) {
+            pos_ = message_.size();  // 切断で途中までの送信が失われるので、続きは送らない
+            return;
+        }
+        pos_ += tud_midi_n_stream_write(0, 0, &message_[pos_], message_.size() - pos_);
     }
 
-    void OnVendorSysEx(const uint8_t* raw, uint16_t len) override {
-        Debugger::HandleSysEx(raw, len);
-    }
+private:
+    std::array<uint8_t, kCsmStatusMessageLength> message_{};
+    size_t                                       pos_ = kCsmStatusMessageLength;
 };
+
+/** @brief USB MIDI 用の sink。独自拡張 SysEx で CSM ユーザーバンクを操作する */
+class UsbMidiStreamSink : public MidiIpcStreamSink {
+public:
+    void OnVendorSysEx(uint8_t cmd, const uint8_t* payload, uint16_t len) override {
+        CsmSysExStatus status{};
+        if (CsmBankHandleSysEx(CsmBankSource::UsbMidi, cmd, payload, len, status)) {
+            sender_.Send(status);
+        }
+    }
+
+    void Pump() { sender_.Pump(); }
+
+private:
+    CsmStatusSender sender_;
+};
+#else
+using UsbMidiStreamSink = MidiIpcStreamSink;
+#endif
 
 }  // namespace
 
@@ -63,6 +89,9 @@ void UsbMidiTask(void* /*param*/) {
         tud_task_ext(1, false);
 #else
         tud_task();
+#endif
+#if ENABLE_CSM
+        sink.Pump();
 #endif
         if (!Debugger::gMidiMode) {
             vTaskDelay(pdMS_TO_TICKS(1));

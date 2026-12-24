@@ -50,7 +50,7 @@ classDiagram
         <<enumeration>>
         Drop
         ProfileReset
-        VendorDebug
+        Vendor
     }
 
     class MidiSysEx {
@@ -80,7 +80,7 @@ classDiagram
         <<interface>>
         +OnMidiEvent(event)
         +OnProfileReset()
-        +OnVendorSysEx(raw, len)
+        +OnVendorSysEx(cmd, payload, len)
     }
 
     class MidiStreamAssembler {

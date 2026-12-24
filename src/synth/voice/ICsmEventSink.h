@@ -7,6 +7,7 @@
 #pragma once
 
 #include <cstdint>
+#include "csm/CsmPhrase.h"
 
 /**
  * @brief CSM Start/Stop イベントの送信先インターフェース
@@ -21,8 +22,10 @@ public:
 
     /**
      * @brief CSM再生開始をCsmFrameTaskへ依頼
+     * @param phrase 再生データ。再生が終わるまで参照されるので、寿命は呼び出し側が保証する
      */
-    virtual void SignalCsmStart(int note, int32_t program, int volume, uint8_t lr) = 0;
+    virtual void SignalCsmStart(const CsmPhrase& phrase, int note, int32_t program, int volume,
+                                uint8_t lr) = 0;
 
     /**
      * @brief CSM再生停止をCsmFrameTaskへ依頼

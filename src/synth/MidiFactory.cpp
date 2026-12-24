@@ -16,7 +16,6 @@ MidiFactory::MidiFactory(std::array<OpnBase*, 4>& modules) : modules_(modules) {
 
 #if ENABLE_CSM != 0
     static_assert(CSM_N_MAX >= 1 && CSM_N_MAX <= 16, "CSM_N_MAX must be in range 1..16.");
-    static_assert(CSM_N <= CSM_N_MAX, "CSM_N must not exceed CSM_N_MAX.");
     constexpr int kCsmReservedModules = (CSM_N_MAX - 1) / 4 + 1;
 #endif
 

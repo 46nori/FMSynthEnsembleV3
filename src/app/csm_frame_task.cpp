@@ -28,21 +28,21 @@ void CsmFrameTask(void* param) {
         case CsmEventType::FrameTick:
 #if ENABLE_CSM_START_PREEMPT != 0
             if (event.generation == activeGeneration) {
-                voice->UpdateFrame(false);
+                voice->UpdateFrame();
             }
 #else
-            voice->UpdateFrame(false);
+            voice->UpdateFrame();
 #endif
             break;
         case CsmEventType::Start:
 #if ENABLE_CSM_START_PREEMPT != 0
             if (event.generation >= activeGeneration) {
                 activeGeneration = event.generation;
-                voice->Start(event.note, event.program, event.volume, event.lr);
+                voice->Start(*event.phrase, event.note, event.program, event.volume, event.lr);
                 CsmIpcNotifyStartProcessed(event.generation);
             }
 #else
-            voice->Start(event.note, event.program, event.volume, event.lr);
+            voice->Start(*event.phrase, event.note, event.program, event.volume, event.lr);
 #endif
             break;
         case CsmEventType::Stop:

@@ -26,6 +26,8 @@
 | [design_voice_allocation.md](synth/design_voice_allocation.md) | 動的ボイスアロケーション |
 | [design_rhythm.md](synth/design_rhythm.md) | MIDI CH10 とリズム音源 |
 | [design_csm_frame.md](synth/design_csm_frame.md) | CSM 音声合成のフレームタスク、IRQ、IPC、再生データ |
+| [design_csm_user_bank.md](synth/design_csm_user_bank.md) | CSM ユーザーバンク（アドレスの割り当て、データ領域、ピッチモード） |
+| [spec_csm_sysex.md](synth/spec_csm_sysex.md) | CSM データを登録・消去する独自 SysEx のメッセージ仕様 |
 | [design_lfo.md](synth/design_lfo.md) | ソフトウェア LFO（チャンネル共有、位相とレートの生成） |
 | [design_pitch_effect.md](synth/design_pitch_effect.md) | Pitch Bend、coarse tune、ビブラート深さ/遅延とピッチ合成 |
 | [design_tremolo.md](synth/design_tremolo.md) | トレモロ（CC#92）と FM TL への振幅合成 |

@@ -48,7 +48,7 @@ MidiSysExKind MidiSysEx::Classify(const uint8_t* raw, uint16_t len) {
     if (raw != nullptr && len >= 6 &&
         raw[0] == 0xf0 && raw[1] == 0x7d && raw[2] == 0x46 &&
         raw[3] == 0x4d && raw[len - 1] == 0xf7) {
-        return MidiSysExKind::VendorDebug;
+        return MidiSysExKind::Vendor;
     }
 
     return MidiSysExKind::Drop;

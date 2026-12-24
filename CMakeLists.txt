@@ -121,6 +121,7 @@ add_executable(FMSynthEnsembleV3
     src/app/debugger_task.cpp
     src/app/midi_ipc.cpp
     src/app/csm_ipc.cpp
+    src/app/csm_bank_service.cpp
     src/app/csm_frame_task.cpp
     src/app/midi_engine_task.cpp
     src/app/usb_midi_task.cpp

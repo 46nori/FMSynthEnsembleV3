@@ -31,6 +31,7 @@
 #include "sample_task.h"
 
 #if ENABLE_CSM
+#include "csm_bank_service.h"
 #include "csm_ipc.h"
 #include "csm_frame_task.h"
 #endif
@@ -100,6 +101,10 @@ int main()
 #if ENABLE_CSM
     if (!CsmIpcInitialize()) {
         std::printf("CSM IPC initialization failed.\n");
+        while (1);
+    }
+    if (!CsmBankInitialize()) {
+        std::printf("CSM user bank initialization failed.\n");
         while (1);
     }
     factory->GetCsmVoice()->SetEventSink(&gCsmEventSink);

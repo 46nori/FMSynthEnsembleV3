@@ -9,6 +9,9 @@ add_library(synth STATIC
     voice/VoiceAllocator.cpp
     voice/NoteVoice.cpp
     voice/CsmVoice.cpp
+    voice/csm/BuiltinCsmPhrases.cpp
+    voice/csm/CsmSysExReceiver.cpp
+    voice/csm/CsmUserBank.cpp
 )
 
 target_include_directories(synth PUBLIC
