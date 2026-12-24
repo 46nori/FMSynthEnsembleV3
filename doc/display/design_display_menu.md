@@ -292,14 +292,14 @@ LcdMenuのコールバック（`ItemCommand`の`void(*)()`、Widgetの`onChange`
 |---|---|---|
 | Play | 曲名（未確定なら`Playing`） | `NotifyStop`（SMF再生セッションの終了）、または演奏イベントが5秒途絶（Timeout） |
 | Error | `NotifyError` / `NotifyMessage`のメッセージ | 5秒経過（Timeoutと同じ仕組み） |
-| MIDI Reset | `MIDI Reset` | 2秒経過 |
+| MIDI Reset | `MIDI Reset`。GM/XG/GSのResetは`GM Reset  Tone: GM`のように規格と切り替え後の音色セットを示す | 2秒経過 |
 | なし | Home画面ではタイトル表示、Home以外では空白 | - |
 
 `NotifyStop`は、SMF再生セッションが終了したとき（最後の曲のEnd of File、`Stop`コマンド）に発行する。次の曲へ続く曲の終了では発行せず、曲が切り替わるたびに`NotifyTrackStart`で前の曲名を消して`Playing`に戻す。エラーでセッションが終わったときは、エラー表示を残すため`NotifyStop`を発行しない。SMF再生中（`Playing`/`Paused`）は、演奏イベントが5秒途絶してもTimeoutで表示を消さない。詳細は [design_smf_playback.md](../smf/design_smf_playback.md#7-lcd-への通知) を参照。
 
 **デフォルト表示**: ステータス表示（Play/Error）が出ていない間、`InfoScreenTask`が毎周期、現在の画面に応じて行0を更新する。ステータス表示の終了もHomeとサブメニューの間の遷移も、この同じ処理で賄える。ステータス表示は行を20桁の空白埋めで上書きするため、デフォルト表示の残骸は残らない。
 
-**MIDI Reset表示**: `MidiEngineTask`がMIDI Resetを実際に適用するたびに増える`gResetPulseSeq`（[design_midi_panel.md 11.5節](../midi_panel/design_midi_panel.md#115-reset-通知点滅)と同じ通知）の変化を`InfoScreenTask`が検出し、`MIDI Reset`を2秒間表示する。パネルのCH10長押しでも、USB/SMF経由のSysEx Resetでも、パネルの接続有無にかかわらず同じ表示になる。表示中も裏ではPlay/Stop/Error/デフォルト表示の更新を続け、2秒経ったらその時点の最新のステータス行に戻す。
+**MIDI Reset表示**: `MidiEngineTask`がMIDI Resetを実際に適用するたびに増える`gResetPulseSeq`（[design_midi_panel.md 11.5節](../midi_panel/design_midi_panel.md#115-reset-通知点滅)と同じ通知）の変化を`InfoScreenTask`が検出し、`MIDI Reset`を2秒間表示する。パネルのCH10長押しでも、USB/SMF経由のSystem Resetでも、パネルの接続有無にかかわらず同じ表示になる。GM System On、XG System On、GS Resetは、`MidiEngineTask`がReset時に`gResetStatus`（規格、音色セット、固定の有無を1語にまとめたもの）へ残した値から、`<規格> Reset  Tone: <音色セット>`を表示する。音色セットはROMのGM/XG/GS、読み込んだものなら`User`で、GSの登録がないときは`GS Reset  Tone: GM`になる。ROMの音色セットを固定していて切り替えなかったときは`XG Reset  Held: GM`のように`Held`で示す（[design_tone_bank.md](../synth/design_tone_bank.md#gm--xg--gs-のリセット)）。表示中も裏ではPlay/Stop/Error/デフォルト表示の更新を続け、2秒経ったらその時点の最新のステータス行に戻す。
 
 **エラー表示（`InfoScreen::NotifyError`）**: `SmfPlayerTask`のエラーはシリアルデバッガの`std::printf`に出るだけでは、LCDだけで使っているときに成否を確認する手段が無い。そのため、SDカードアクセスの失敗を短いメッセージでステータス行に即座に表示する。メッセージは20桁に収まる固定文字列とする。
 
@@ -317,11 +317,13 @@ LcdMenuのコールバック（`ItemCommand`の`void(*)()`、Widgetの`onChange`
 | 状況 | 表示 |
 |---|---|
 | 読み込み中 | `Loading tones...` |
-| 切り替え完了 | `Tone: ` + ファイル名（拡張子なし）、内蔵は`Tone: Built-in` |
+| 切り替え完了 | `Tone: ` + ファイル名（拡張子なし）、ROMは`Tone: GM`、`Tone: XG`、Autoは`Tone: Auto` |
+| ROMに登録がない音色セット | `Tone: not available` |
 | 指定した音色セットが無い | `Tone: not found` |
 | 音源エンジンが応答しない | `Tone: busy` |
 | 読み込みに失敗 | `Tone: load failed` |
 | SysEx で読み込み完了 | `Tone: SysEx` |
+| SysEx の TONE_ERASE | 戻った先の ROM の音色セット（`Tone: GM`、`Tone: XG`） |
 
 SysEx の表示は、SMF の再生中なら次の曲まで残る。
 
@@ -371,7 +373,7 @@ flowchart TD
 | **Playlist** | `Platform::ForEachPlaylistFile()`で列挙した`playlist`フォルダ内のファイルを名前昇順で並べる。PUSHで`SmfPlayer::RequestPlayPlaylist(position)`を呼び、Transport画面へ移る。フォルダが無い、または空のときは`(no files)` |
 | **Now Playing** | 再生中（`Playing`/`Paused`）なら Transport 画面へ直接移る（`OpenNowPlaying()`）。`Idle` のときは何もしない |
 | **Play Options** | `Repeat`（`ItemCommand`: Off/1/Loop）・`Shuffle`（`ItemCommand`: Off/On）・`Playback`（`ItemCommand`: Single/Cont.）・`Tempo`（`VolumeItem`: 曲開始時の既定テンポ倍率）の再生制御設定 |
-| **Tone Set** | `Built-in` と `tone` フォルダの `.wopn`（拡張子は表示しない）を`ItemCommand`で並べる。使用中のものに`*`を付ける。PUSHで`SmfPlayer::RequestSelectToneSet(position)`を呼ぶ（[design_tone_bank.md](../synth/design_tone_bank.md#3-音色セットの選択と読み込み)）。`BUILD_SD_CARD=OFF`では`Built-in`だけ。SysEx の音色を使用中は、どの項目にも`*`を付けない |
+| **Tone Set** | 先頭に`Auto (GM)`のようにリセットに従う項目（括弧内は今のROMの音色セット）、続けてROMの音色セット`GM`・`XG`・`GS`（選ぶと固定する）、続けて`tone` フォルダの `.wopn`（拡張子は表示しない）を`ItemCommand`で並べる。ROMに登録がない音色セット（今は`GS`）は`ItemLabel`で` GS (n/a)`と表示し、選べない。使用中のものに`*`を付ける。PUSHで`SmfPlayer::RequestSelectToneSet(position)`を呼ぶ（[design_tone_bank.md](../synth/design_tone_bank.md#3-音色セットの選択と読み込み)）。`BUILD_SD_CARD=OFF`ではROMの音色セットだけで、`ToneBankSelectRomSet()`を直接呼ぶ。GM/XG/GSのResetで切り替わったときは、Autoの括弧内が追従する。SysEx の音色を使用中は、どの項目にも`*`を付けない |
 | **Transport** | `Pause`/`Resume`・`Stop`・`Next`・`Prev`・`Tempo`。曲を選んだときに移り、再生が終わると元の一覧へ戻る |
 | **Settings** | `LED Mode`（`ItemToggle`、[7.3節](#73-led表示モード切替settings--led-mode)）・`RhythmVol`（`VolumeItem`、[7.5節](#75-リズム音量補正settings--rhythmvol)）・`Volume`（[7.4節](#74-音量調整settings--volume)）・`System Info`（`ItemLabel`） |
 | **Volume** | 先頭にミキサー出力のオフセットを調整する`OutOffset`行、続いてNJU72343の全16CHを1行1CHで並べ、`PUSH`で編集モードに入り0.5dB単位（Mute含む）で個別調整する読み取り/書き込み画面。常時ミュート対象CHは表示のみで編集不可（[7.4節](#74-音量調整settings--volume)） |

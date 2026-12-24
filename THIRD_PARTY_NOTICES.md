@@ -19,6 +19,7 @@ FMSynthEnsembleV3 のファームウェアに含まれるサードパーティ�
 | LcdMenu | 5.13.0 | MIT | pico, pico2 |  |
 | NJU72343-library | main@2026-04-29 | MIT | pico, pico2 |  |
 | fmmidi instrument data | - | BSD-3-Clause | pico, pico2 |  |
+| XG instrument data (xg.wopn) | - | MIT | pico, pico2 |  |
 | newlib | 4.5.0 | newlib licenses (COPYING.NEWLIB) | pico, pico2 |  |
 | libgcc | 15.2.1 | GPL-3.0-or-later WITH GCC-exception-3.1 | pico, pico2 |  |
 | libstdc++ | 15.2.1 | GPL-3.0-or-later WITH GCC-exception-3.1 | pico, pico2 |  |
@@ -734,6 +735,46 @@ SOFTWARE.
 // LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
 // NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
 // SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
+```
+
+## XG instrument data (xg.wopn)
+
+```text
+// FM tone set (XG), melodic banks only
+// 217 tones in 10 banks, sorted by (msb, lsb, program).
+// Each entry: msb, lsb, program, then FmTone { 29-byte OPN register values, TL trim,
+// note offset (semitones) }. The register order is the same as fm_tone_table in
+// tone_set_gm.inc. The TL trim matches the level of the built-in tones (see
+// generate_tone_table.py). Tone names are not kept.
+//
+// Instrument data provenance:
+//   (1) libOPNMIDI — fm_banks/xg.wopn by Vitaliy Novichkov "Wohlstand"
+//       https://github.com/Wohlstand/libOPNMIDI/blob/master/fm_banks/xg.wopn
+//       https://github.com/Wohlstand/libOPNMIDI/blob/master/fm_banks/readme.txt
+//   (2) This file — OPN register bytes extracted from (1) by
+//       tools/gen_tone_table/generate_tone_table.py xg
+//
+// License for instrument data in (1)-(2): MIT License
+//   (stated in fm_banks/readme.txt for the xg.wopn bank)
+// Copyright (c) 2017-2018 Vitaliy Novichkov "Wohlstand"
+//
+// Permission is hereby granted, free of charge, to any person obtaining a copy
+// of this software and associated documentation files (the "Software"), to deal
+// in the Software without restriction, including without limitation the rights
+// to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+// copies of the Software, and to permit persons to whom the Software is
+// furnished to do so, subject to the following conditions:
+//
+// The above copyright notice and this permission notice shall be included in all
+// copies or substantial portions of the Software.
+//
+// THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+// IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+// FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+// AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+// LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+// OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+// SOFTWARE.
 ```
 
 ## newlib

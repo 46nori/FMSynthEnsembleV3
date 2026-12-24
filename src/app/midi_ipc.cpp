@@ -151,10 +151,26 @@ void MidiIpcRecordVibratoTiming(uint32_t execution_us) {
 }
 #endif
 
+namespace {
+
+// キューに入らなかった Reset を gPendingReset で補う。規格を宣言する Reset の規格は、後発のものを残す
+void SetPendingReset(const MidiControlEvent& event) {
+    if (event.profile != 0) {
+        gPendingResetProfile.store(event.profile, std::memory_order_release);
+    }
+    gPendingReset.store(true, std::memory_order_release);
+}
+
+}  // namespace
+
 bool MidiIpcSendMidiControl(const MidiControlEvent& event) {
+    const bool is_reset = event.type == MidiControlType::Reset;
+    if (is_reset && event.profile != 0) {
+        gLatestResetProfile.store(event.profile, std::memory_order_release);
+    }
     if (gMidiControlQueue == nullptr) {
-        if (event.type == MidiControlType::Reset) {
-            gPendingReset.store(true, std::memory_order_release);
+        if (is_reset) {
+            SetPendingReset(event);
             log_queue_failure_once_every_64("midi_reset_uninitialized", gMidiResetQueueDropCount);
         } else {
             log_queue_failure_once_every_64("midi_control_uninitialized", gMidiControlQueueDropCount);
@@ -162,15 +178,18 @@ bool MidiIpcSendMidiControl(const MidiControlEvent& event) {
         return false;
     }
 
-    const BaseType_t result = (event.type == MidiControlType::Reset)
-                                  ? xQueueSendToFront(gMidiControlQueue, &event, 0)
-                                  : xQueueSendToBack(gMidiControlQueue, &event, 0);
+    // Reset は他の制御イベントより先に処理する。ただし GM / XG / GS のリセットは、曲の先頭で
+    // 続けて送られる（GM の次に XG など）ので、後から来たものが先に処理されて規格が入れ替わらないよう、
+    // 到着順に並べる
+    const bool to_front = is_reset && event.profile == 0;
+    const BaseType_t result = to_front ? xQueueSendToFront(gMidiControlQueue, &event, 0)
+                                       : xQueueSendToBack(gMidiControlQueue, &event, 0);
     if (result == pdTRUE) {
         return true;
     }
 
-    if (event.type == MidiControlType::Reset) {
-        gPendingReset.store(true, std::memory_order_release);
+    if (is_reset) {
+        SetPendingReset(event);
         log_queue_failure_once_every_64("midi_reset", gMidiResetQueueDropCount);
     } else {
         log_queue_failure_once_every_64("midi_control", gMidiControlQueueDropCount);
@@ -208,5 +227,8 @@ MidiIpcStats MidiIpcGetStats() {
 volatile uint16_t gPanelChannelBitmap = 0xffff;
 volatile uint16_t gLastNoteOnBitmap = 0;
 volatile uint32_t gResetPulseSeq = 0;
+std::atomic<uint32_t> gResetStatus{0};
 std::atomic<bool> gPendingReset{false};
+std::atomic<uint8_t> gPendingResetProfile{0};
+std::atomic<uint8_t> gLatestResetProfile{0};
 std::atomic<uint32_t> gToneBankUnloadSeq{0};

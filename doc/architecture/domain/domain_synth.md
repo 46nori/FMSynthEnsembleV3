@@ -133,6 +133,10 @@ classDiagram
         +BeginLoad() / Feed(byte) / EndLoad() bool
         +Resolve(msb, lsb, program) FmTone*
         +Unload()
+        +SelectRomSet(id) bool
+        +SelectProfile(profile) FmToneRomId
+        +HoldRomSet(id) bool
+        +ReleaseRomSet(last) FmToneRomId
     }
 
     class CsmVoice {

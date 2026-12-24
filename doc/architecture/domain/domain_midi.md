@@ -46,16 +46,27 @@ classDiagram
         +IsSupportedMidiEvent(event) bool$
     }
 
+    class MidiProfile {
+        <<enumeration>>
+        None
+        Gm
+        Xg
+        Gs
+    }
+
     class MidiSysExKind {
         <<enumeration>>
         Drop
-        ProfileReset
+        GmReset
+        XgReset
+        GsReset
         Vendor
     }
 
     class MidiSysEx {
         <<namespace>>
         +Classify(raw, len) MidiSysExKind$
+        +ProfileOf(kind) MidiProfile$
     }
 
     class MidiControlType {
@@ -69,18 +80,21 @@ classDiagram
         DebugTlTrim
         RhythmLevelOffset
         ToneBankUnload
+        ToneRomSelect
     }
 
     class MidiControlEvent {
         +MidiControlType type
         +uint8_t channel
+        +uint8_t profile
+        +uint8_t value
         +uint32_t timestamp_us
     }
 
     class IMidiStreamSink {
         <<interface>>
         +OnMidiEvent(event)
-        +OnProfileReset()
+        +OnProfileReset(profile)
         +OnVendorSysEx(cmd, payload, len)
     }
 

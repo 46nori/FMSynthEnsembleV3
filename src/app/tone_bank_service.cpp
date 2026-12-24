@@ -16,6 +16,7 @@
 
 #include "config.h"
 #include "midi_ipc.h"
+#include "tone/ToneBank.h"
 
 #if BUILD_I2C_DISPLAY
 #include "info_screen_task.h"
@@ -59,13 +60,17 @@ ToneSysExReceiver& Receiver() {
 // 結果をシリアルと LCD のステータス行に出す
 void Report(const ToneSysExStatus& status) {
     const char* message = nullptr;
+    char erased[24];
     switch (status.result) {
     case ToneSysExResult::Accepted:
         if (status.command == kToneCmdBegin) {
             message = "Loading tones...";
         } else if (status.command == kToneCmdErase) {
-            std::printf("tone: using built-in tones\n");
-            message = "Tone: Built-in";
+            // 読み込んだ音色セットを捨てると、選んでいる ROM の音色セットに戻る
+            const char* rom = ToneBank::RomSetName(ToneBank::GetInstance().rom_set());
+            std::printf("tone: using %s tones\n", rom);
+            std::snprintf(erased, sizeof(erased), "Tone: %s", rom);
+            message = erased;
         }
         break;
     case ToneSysExResult::Loaded:
@@ -85,16 +90,20 @@ void Report(const ToneSysExStatus& status) {
         }
         break;
     }
-#if BUILD_I2C_DISPLAY
     if (message != nullptr) {
-        InfoScreen::NotifyMessage(message);
+        ToneBankNotify(message);
     }
+}
+
+}  // namespace
+
+void ToneBankNotify(const char* message) {
+#if BUILD_I2C_DISPLAY
+    InfoScreen::NotifyMessage(message);
 #else
     (void)message;
 #endif
 }
-
-}  // namespace
 
 bool ToneBankServiceInitialize() {
     (void)Receiver();  // 複数のタスクから同時に生成しないように、ここで生成しておく
@@ -103,7 +112,80 @@ bool ToneBankServiceInitialize() {
 }
 
 uint16_t ToneBankCurrentSet() {
-    return gCurrentSet.load(std::memory_order_relaxed);
+    const uint16_t loaded = gCurrentSet.load(std::memory_order_relaxed);  // 0: 読み込んだ音色セットなし
+    if (loaded != 0) {
+        return loaded;
+    }
+    const ToneBank& bank = ToneBank::GetInstance();
+    return bank.rom_held() ? static_cast<uint16_t>(kToneSetFirstRom + static_cast<uint16_t>(bank.rom_set()))
+                           : kToneSetAuto;
+}
+
+namespace {
+
+// ROM の音色セットの選択を MidiEngineTask に頼む。選択を変えるのは、Reset と同じ MidiEngineTask だけにする
+bool RequestRomSelect(uint8_t value) {
+    MidiControlEvent event{};
+    event.type = MidiControlType::ToneRomSelect;
+    event.value = value;
+    event.timestamp_us = static_cast<uint32_t>(time_us_64());
+    return MidiIpcSendMidiControl(event);
+}
+
+// 音色セットを読み込んだら、ROM の固定も外す。メニューで選んでいるのは読み込んだ音色セットだけで、
+// 裏に固定が残っていると、捨てたときに前の ROM の選択が戻ってしまう
+void ReleaseRomSetForLoadedSet() {
+    if (!RequestRomSelect(0)) {
+        std::printf("tone: failed to release the ROM set (busy)\n");
+    }
+}
+
+// 読み込んだ音色セットを捨て、ROM の音色セットの選択を MidiEngineTask に頼む。value は ToneRomSelect の値。
+// on_switch は、切り替えると決まった後に呼ぶ
+bool SwitchRomSet(uint8_t value, void (*on_switch)(void*), void* context) {
+    if (!ToneBankBeginFileLoad()) {
+        std::printf("tone: engine is busy\n");
+        ToneBankNotify("Tone: busy");
+        return false;
+    }
+    if (on_switch != nullptr) {
+        on_switch(context);
+    }
+    const bool requested = RequestRomSelect(value);
+    ToneBankEndFileLoad(0);
+    if (!requested) {
+        std::printf("tone: engine is busy\n");
+        ToneBankNotify("Tone: busy");
+    }
+    return requested;
+}
+
+}  // namespace
+
+bool ToneBankSelectRomSet(uint8_t id, void (*on_switch)(void*), void* context) {
+    const auto rom = static_cast<ToneBank::RomSetId>(id);
+    if (id >= kToneSetRomCount || !ToneBank::RomSetAvailable(rom)) {
+        std::printf("tone: %s is not available\n", id < kToneSetRomCount ? ToneBank::RomSetName(rom) : "?");
+        ToneBankNotify("Tone: not available");
+        return false;
+    }
+    if (!SwitchRomSet(static_cast<uint8_t>(id + 1), on_switch, context)) {
+        return false;
+    }
+    std::printf("tone: using %s tones\n", ToneBank::RomSetName(rom));
+    char message[24];
+    std::snprintf(message, sizeof(message), "Tone: %s", ToneBank::RomSetName(rom));
+    ToneBankNotify(message);
+    return true;
+}
+
+bool ToneBankSelectAuto(void (*on_switch)(void*), void* context) {
+    if (!SwitchRomSet(0, on_switch, context)) {
+        return false;
+    }
+    std::printf("tone: auto (follows GM/XG/GS reset)\n");
+    ToneBankNotify("Tone: Auto");
+    return true;
 }
 
 bool ToneBankBeginFileLoad() {
@@ -123,6 +205,9 @@ void ToneBankEndFileLoad(uint16_t set) {
     gFileLoading = false;
     gCurrentSet.store(set, std::memory_order_relaxed);
     xSemaphoreGive(gMutex);
+    if (set != 0) {
+        ReleaseRomSetForLoadedSet();
+    }
 }
 
 bool ToneBankHandleSysEx(uint8_t cmd, const uint8_t* payload, uint16_t len, ToneSysExStatus& status) {
@@ -142,6 +227,9 @@ bool ToneBankHandleSysEx(uint8_t cmd, const uint8_t* payload, uint16_t len, Tone
                                  : (set == kToneSetSysEx ? ToneSource::SysEx : ToneSource::File);
     }
     xSemaphoreGive(gMutex);
+    if (reply && status.result == ToneSysExResult::Loaded) {
+        ReleaseRomSetForLoadedSet();
+    }
     if (reply) {
         Report(status);
     }

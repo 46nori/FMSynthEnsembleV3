@@ -197,8 +197,9 @@ synth/
 | `YM2608.h/cpp` | YM2608 固有実装（FM 6ch + Rhythm + SSG + LFO） |
 | `YMF288.h/cpp` | YMF288 固有実装（FM 6ch + Rhythm + SSG + LFO、I/O ポートなし） |
 | `tone/FmTone.h/cpp` | FM 音色の型と内蔵の音色 |
+| `tone/FmToneRomSet.h/cpp` | ROM の音色セット（GM、XG、GS）の検索 |
 | `tone/WopnReader.h/cpp` | WOPN ファイルの解釈 |
-| `tone/*.inc` | 内蔵の音色、TL 補正、ノートオフセット（インクルードデータ） |
+| `tone/*.inc` | 内蔵の音色（`tone_set_gm.inc`）、XG の音色（`tone_set_xg.inc`）、TL 補正（インクルードデータ） |
 | `opn_piolib/` | PIO を使った FM 音源 LSI のバス操作ライブラリ |
 
 `opn_piolib` は C API（`fm_bus_init`, `fm_device_init`, `write_reg`, `read_status`, `read_reg` 等）を提供し、PIO0 上の単一ステートマシン（`fm_bus`）で FM バスアクセスを実行するとともに、スピンロックにより CPU から見たトランザクション境界を保証する。仕様は [piolib_spec.md](../../src/drivers/fm/opn_piolib/doc/piolib_spec.md)。

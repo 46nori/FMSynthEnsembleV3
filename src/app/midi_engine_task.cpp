@@ -16,6 +16,7 @@
 #include "midi_ipc.h"
 #include "MidiMessage.h"
 #include "task_config.h"
+#include "tone/ToneBank.h"
 
 #include "FreeRTOS.h"
 #include "pico/time.h"
@@ -185,9 +186,25 @@ void DumpProgram(MidiEngineTaskContext* ctx) {
     std::printf("\n");
 }
 
+// GM / XG / GS のリセットが宣言する規格の音色セットに切り替え、表示用に結果を残す。
+// 音色セットは、Reset で初期化するボイスが引く音色より先に切り替える
+// profile は Reset が宣言した規格。規格を宣言する Reset は、処理の順序が届いた順と違っても結果が同じになるように、
+// 最後に届いた規格（gLatestResetProfile）を使う
+void ApplyResetProfile(uint8_t profile) {
+    if (static_cast<MidiProfile>(profile) != MidiProfile::None) {
+        profile = gLatestResetProfile.load(std::memory_order_acquire);
+    }
+    ToneBank& bank = ToneBank::GetInstance();
+    const bool held = bank.rom_held() && static_cast<MidiProfile>(profile) != MidiProfile::None;
+    const ToneBank::RomSetId rom = bank.SelectProfile(static_cast<MidiProfile>(profile));
+    const ResetStatus status{profile, bank.Loaded() ? kResetToneLoaded : static_cast<uint8_t>(rom), held};
+    gResetStatus.store(PackResetStatus(status), std::memory_order_release);
+}
+
 void handle_control_event(const MidiControlEvent& ctl, MidiEngineTaskContext* ctx) {
     switch (ctl.type) {
     case MidiControlType::Reset:
+        ApplyResetProfile(ctl.profile);
         ctx->processor->Reset();
         ResetPanelNoteOnState();
         break;
@@ -228,6 +245,17 @@ void handle_control_event(const MidiControlEvent& ctl, MidiEngineTaskContext* ct
         gLastNoteOnBitmap = 0;
         gToneBankUnloadSeq.fetch_add(1, std::memory_order_release);
         break;
+    case MidiControlType::ToneRomSelect: {
+        // ROM の音色セットの選択は、Reset の SelectProfile() と同じこのタスクだけが変える
+        ToneBank& bank = ToneBank::GetInstance();
+        if (ctl.value == 0) {
+            // Auto に戻したら、最後に届いたリセットの規格に合わせ直す
+            bank.ReleaseRomSet(static_cast<MidiProfile>(gLatestResetProfile.load(std::memory_order_acquire)));
+        } else {
+            (void)bank.HoldRomSet(static_cast<ToneBank::RomSetId>(ctl.value - 1));
+        }
+        break;
+    }
     case MidiControlType::RhythmLevelOffset: {
         if (ctl.channel > RHYTHM_LEVEL_OFFSET_MAX) {
             break;
@@ -245,6 +273,7 @@ void HandleControlAndReset(MidiEngineTaskContext* ctx) {
     // load + store(false) だと、その間に Core0 が再度 store(true) した
     // 後発 Reset を消してしまう。取得とクリアを exchange でアトミックにする。
     if (gPendingReset.exchange(false, std::memory_order_acq_rel)) {
+        ApplyResetProfile(gPendingResetProfile.exchange(0, std::memory_order_acq_rel));  // 0 以外なら最後に届いた規格を使う
         ctx->processor->Reset();
         ResetPanelNoteOnState();
         return;

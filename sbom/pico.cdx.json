@@ -1926,7 +1926,47 @@
       "evidence": {
         "occurrences": [
           {
-            "location": "tone_table.inc",
+            "location": "tone_set_gm.inc",
+            "additionalContext": "data"
+          }
+        ]
+      }
+    },
+    {
+      "type": "library",
+      "bom-ref": "component:xg-tones",
+      "supplier": {
+        "name": "Vitaliy Novichkov \"Wohlstand\""
+      },
+      "name": "XG instrument data (xg.wopn)",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "MIT",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:github/Wohlstand/libOPNMIDI",
+      "properties": [
+        {
+          "name": "fmsynth:root",
+          "value": "repo:src/drivers/fm/tone"
+        },
+        {
+          "name": "fmsynth:condition",
+          "value": "always"
+        },
+        {
+          "name": "fmsynth:source-licenses",
+          "value": "MIT (text): 1"
+        }
+      ],
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tone_set_xg.inc",
             "additionalContext": "data"
           }
         ]
@@ -2054,6 +2094,7 @@
         "component:lcdmenu",
         "component:nju72343",
         "component:fmmidi-tones",
+        "component:xg-tones",
         "component:newlib",
         "component:libgcc",
         "component:libstdcxx"

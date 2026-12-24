@@ -25,6 +25,7 @@
 #include "smf_player_task.h"
 #endif
 #include "task_config.h"
+#include "tone/ToneBank.h"
 #include "ui/joystick_input_adapter.h"
 #include "ui/menu_screens.h"
 
@@ -44,8 +45,27 @@ constexpr const char* kDefaultStatusText = "\xff" " FMSynthEnsembleV3";
 
 // MIDI Reset適用時にステータス行へ出す表示と、その表示時間
 // (DisplayWrite()は空白埋めしないため、前の表示が残らないよう20桁に揃えておく)
-constexpr const char* kResetStatusLine = "MIDI Reset          ";
 constexpr uint64_t kResetDisplayUs = 2'000'000;
+char gResetStatusLine[Platform::kDisplayColumns + 1] = {};
+
+// Resetの表示を作る。GM/XG/GSのResetは、切り替わった後の音色セットも示す
+// 例: "XG Reset  Tone: XG"、"GS Reset  Tone: GM"（GSの登録がないとき）、"GM Reset  Tone: User"、
+// "XG Reset  Held: GM"（メニューでGMを固定しているとき）
+void FormatResetStatus(const ResetStatus& status) {
+    const char* name = ToneBank::ProfileName(static_cast<MidiProfile>(status.profile));
+    char text[Platform::kDisplayColumns + 1];
+    if (name == nullptr) {
+        std::snprintf(text, sizeof(text), "MIDI Reset");
+    } else {
+        const char* toneName = status.tone == kResetToneLoaded
+                                   ? "User"
+                                   : ToneBank::RomSetName(static_cast<ToneBank::RomSetId>(status.tone));
+        // 音色セットを固定していて切り替えなかったときは、Tone ではなく Held と示す
+        std::snprintf(text, sizeof(text), "%s Reset  %s: %s", name, status.held ? "Held" : "Tone", toneName);
+    }
+    std::snprintf(gResetStatusLine, sizeof(gResetStatusLine), "%-*.*s",
+                  Platform::kDisplayColumns, Platform::kDisplayColumns, text);
+}
 
 char gStatusShadow[Platform::kDisplayColumns + 1] = {};
 bool gStatusDirty = false;
@@ -271,11 +291,13 @@ void InfoScreenTask(void* param) {
         if (resetPulseSeq != lastSeenResetPulseSeq) {
             lastSeenResetPulseSeq = resetPulseSeq;
             resetDisplayUntilUs = nowUs + kResetDisplayUs;
+            FormatResetStatus(UnpackResetStatus(gResetStatus.load(std::memory_order_acquire)));
+            wasShowingReset = false;  // 表示中に続けて Reset が来たら、新しい内容で書き直す
         }
         const bool showingReset = nowUs < resetDisplayUntilUs;
         if (showingReset) {
             if (!wasShowingReset) {
-                Platform::DisplayWrite(0, 0, kResetStatusLine);
+                Platform::DisplayWrite(0, 0, gResetStatusLine);
             }
         } else {
             if (wasShowingReset) {

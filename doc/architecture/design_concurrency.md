@@ -64,7 +64,7 @@ flowchart LR
     USB -- "gMidiQueue (192)" --> ENGINE
     SMF -- "gMidiQueue (192)" --> ENGINE
     USB -- "gMidiControlQueue (8)" --> ENGINE
-    SMF -- "gMidiControlQueue（音色の取り下げ）" --> ENGINE
+    SMF -- "gMidiControlQueue（音色の取り下げ、ROM の音色セットの選択）" --> ENGINE
     ENGINE -- "gToneBankUnloadSeq" --> SMF
     ENGINE -- "gToneBankUnloadSeq" --> USB
     PANEL -- "gPanelChannelBitmap" --> ENGINE
@@ -150,7 +150,7 @@ flowchart TD
 2. `tud_midi_n_available()` を確認し、データがあれば `tud_midi_n_stream_read` で最大 32 バイトのチャンクを読み出し、1 バイトずつ `MidiStreamAssembler::PushByte()`（`src/midi/`、pico-sdk/FreeRTOS非依存）へ渡す
 3. `MidiStreamAssembler` 内部で `MidiParser` パース、`MidiController` の対応判定、`MidiSysEx` の分類を行い、確定したイベント/SysExを `IMidiStreamSink`（実装は `UsbMidiTask` 内の `UsbMidiStreamSink`）へ通知する。詳細は [design_midi_pipeline.md](design_midi_pipeline.md#5-core0-処理フロー) を参照
 4. `UsbMidiStreamSink::OnMidiEvent`: 対応する演奏イベントに `timestamp_us` を付与し、`gMidiQueue` へ投入（ノンブロッキング）
-5. `UsbMidiStreamSink::OnProfileReset`: 標準リセット SysEx または System Reset (0xFF) を受けて `gMidiControlQueue` へ `MidiControlEvent::Reset` を投入
+5. `UsbMidiStreamSink::OnProfileReset`: 標準リセット SysEx または System Reset (0xFF) を受けて `gMidiControlQueue` へ `MidiControlEvent::Reset` を投入。SysEx は規格（GM / XG / GS）を `profile` に載せ、`MidiEngineTask` が ROM の FM 音色セットを切り替える（[design_tone_bank.md](../synth/design_tone_bank.md#gm--xg--gs-のリセット)）
 6. `UsbMidiStreamSink::OnVendorSysEx`: CSM ユーザーバンクの登録・消去（[design_csm_user_bank.md](../synth/design_csm_user_bank.md)）と音色セットの読み込み（[design_tone_bank.md](../synth/design_tone_bank.md#4-sysex-による読み込み)）を行い、結果を USB MIDI でホストへ返す
 7. Realtime / 不明メッセージは Drop
 8. データが空の場合: ポーリングモード（`USB_MIDI_IRQ_DRIVEN=OFF`）では `vTaskDelay(1ms)`。イベント待機モードでは `tud_task_ext` が待機済みのため追加待機なし
@@ -242,7 +242,7 @@ Note / Effect の優先度付けや間引きは行わず、Core0 が転送対象
 |---|---|
 | 型 | `MidiControlEvent`（固定長） |
 | 長さ | 8 要素（`kMidiControlQueueLength`） |
-| Producer | UsbMidiTask（SysEx 標準リセット、System Reset、音色の取り下げ）、MidiPanelTask（CH10 長押し）、DebugTask（コンソールコマンド）、SmfPlayerTask（音色の取り下げ） |
+| Producer | UsbMidiTask（SysEx 標準リセット、System Reset、音色の取り下げ、SysEx の音色を読み込んだときの ROM の固定の解除）、MidiPanelTask（CH10 長押し）、DebugTask（コンソールコマンド）、SmfPlayerTask（音色の取り下げ、ROM の音色セットの選択と固定の解除）、InfoScreenTask（リズム音量。ROM の音色セットの選択は `BUILD_SD_CARD=OFF` のとき） |
 | Consumer | MidiEngineTask (Core1) |
 | 処理優先度 | MIDI イベント処理後に最大 1 件処理 |
 
@@ -262,10 +262,17 @@ Queue Full への耐性: Producer は `xQueueSend*(..., 0)` を使い、ブロ�
 | CSM ユーザーバンクの登録表 | `UsbMidiTask` (Core0) | MidiEngineTask、CsmFrameTask (Core1) | 状態とアドレスを `std::atomic` で公開 |
 | CSM ユーザーバンクの使用中フレーズ（検索で選んだもの、発音中のもの） | MidiEngineTask、CsmFrameTask (Core1)。変数ごとに 1 タスク | `UsbMidiTask` (Core0) | `std::atomic` |
 | `gPendingReset` | `MidiIpcSendMidiControl` (Core0) / `MidiEngineTask` (Core1) | MidiEngineTask (Core1) | `std::atomic<bool>` |
+| `gResetStatus` | MidiEngineTask (Core1) | InfoScreenTask (Core0) | `std::atomic<uint32_t>`。規格、音色セット、固定の有無を 1 語にまとめ、別の Reset の内容と混ざらないようにする。`gResetPulseSeq` を進める前に release で書き、変化を見てから acquire で読む |
+| `gPendingResetProfile` | `MidiIpcSendMidiControl` (Core0) / `MidiEngineTask` (Core1) | MidiEngineTask (Core1) | `std::atomic<uint8_t>` |
+| `gLatestResetProfile` | `MidiIpcSendMidiControl` (Core0) | MidiEngineTask (Core1) | `std::atomic<uint8_t>` |
 
 `gPanelChannelBitmap` / `gLastNoteOnBitmap` は 16-bit アライン済みの単純値であり、Cortex-M33 では 1 命令でアトミックに読み書きされる。複合操作を行う場合はクリティカルセクションを設けること。`gResetPulseSeq` は MidiEngineTask が MIDI Reset を実適用するたびに単調増加させる 32-bit カウンタで、同様に単一命令でアトミックに読み書きされる。MidiPanelTask は前回値との比較（`!=`）でエッジを検出し、パネル LED の Reset 通知点滅（[design_midi_panel.md](../midi_panel/design_midi_panel.md#11-led-表示モード)）をトリガーする。InfoScreenTask も同様にエッジを検出し、LCD のステータス行に Reset を表示する（[design_display_menu.md](../display/design_display_menu.md#71-演奏状態の表示)）。
 
-`gPendingReset` は `gMidiControlQueue` が満杯で Reset イベントを投入できなかった場合のフォールバックフラグである。Core0 の `MidiIpcSendMidiControl()` が `store(true, release)` し、Core1 の `MidiEngineTask` が MIDI イベント処理後に `exchange(false, acq_rel)` で取得とクリアを同時に行う。`load` のあと別操作で `store(false)` すると、その間に Core0 が再度 `store(true)` した後発 Reset を消すため、取得とクリアはアトミックにする。両コアから書き込まれるため、コンパイラ最適化の抑制だけでなく CPU 間メモリ可視性の保証も必要であり、`volatile bool` ではなく `std::atomic<bool>` を使用する。
+`gMidiControlQueue` への Reset の投入順は、規格を宣言するか（GM / XG / GS のリセット）で変える。規格を宣言しない Reset（System Reset、パネル、デバッガ）はキューの先頭へ入れて他の制御イベントより先に処理する。規格を宣言する Reset は末尾へ入れ、届いた順に処理する。曲の先頭では GM System On の次に XG System On などが続けて届き、`MidiEngineTask` は 1 ループに制御イベントを 1 件しか処理しない。
+
+それでも、規格を宣言しない Reset の割り込みや、キューがあふれた Reset（`gPendingReset` はキューより先に処理する）で、処理の順序は届いた順と変わりうる。そこで `MidiIpcSendMidiControl()` は、規格を宣言する Reset をキューへ入れる前に、その規格を `gLatestResetProfile` に書く。`MidiEngineTask` は規格を宣言する Reset を処理するとき、イベントの値ではなく `gLatestResetProfile` を使うので、どの順で処理しても最後に届いた規格が残る。
+
+`gPendingReset` は `gMidiControlQueue` が満杯で Reset イベントを投入できなかった場合のフォールバックフラグである。補う Reset に規格を宣言するものが含まれていたかを `gPendingResetProfile` に残し、含まれていれば `gLatestResetProfile` の規格を使う。Core0 の `MidiIpcSendMidiControl()` が `store(true, release)` し、Core1 の `MidiEngineTask` が MIDI イベント処理後に `exchange(false, acq_rel)` で取得とクリアを同時に行う。`load` のあと別操作で `store(false)` すると、その間に Core0 が再度 `store(true)` した後発 Reset を消すため、取得とクリアはアトミックにする。両コアから書き込まれるため、コンパイラ最適化の抑制だけでなく CPU 間メモリ可視性の保証も必要であり、`volatile bool` ではなく `std::atomic<bool>` を使用する。
 
 CSM ユーザーバンクは、登録した大きなデータをキューで送らずに共有する。公開と回収の手順は [design_csm_user_bank.md](../synth/design_csm_user_bank.md#7-並行性と所有権) に書く。
 
@@ -286,7 +293,7 @@ CSM ユーザーバンクは、登録した大きなデータをキューで送�
 | `gResetPulseSeq` | `MidiEngineTask` のみ | `MidiPanelTask`、`InfoScreenTask` |
 | Panel のジョイスティック状態・LED モード（`MidiPanelController` 経由） | ジョイスティック状態は `MidiPanelTask`（`Tick()`）、LED モードは `InfoScreenTask`（`SetLedMode()`） | ジョイスティック状態は `InfoScreenTask`、LED モードは `MidiPanelTask`（[design_midi_panel.md](../midi_panel/design_midi_panel.md#8-並行性所有権)） |
 | `gMidiQueue` への書き込み | `UsbMidiTask`、`SmfPlayerTask`（`BUILD_SD_CARD=ON` 時。[design_smf_player.md](../smf/design_smf_player.md#5-gmidiqueue-への合流) 参照。`gMidiControlQueue` 同様、複数 Producer を許容） | `MidiEngineTask`（`xQueueReceive`） |
-| `gMidiControlQueue` への書き込み | `UsbMidiTask`、`MidiPanelTask`、`DebugTask`、`SmfPlayerTask`（いずれも `MidiIpcSendMidiControl`。FreeRTOS Queue は複数 Producer を許容する） | `MidiEngineTask`（`xQueueReceive`） |
+| `gMidiControlQueue` への書き込み | `UsbMidiTask`、`MidiPanelTask`、`DebugTask`、`SmfPlayerTask`、`InfoScreenTask`（いずれも `MidiIpcSendMidiControl`。FreeRTOS Queue は複数 Producer を許容する） | `MidiEngineTask`（`xQueueReceive`） |
 | CSM ユーザーバンク（登録表とデータ領域） | `UsbMidiTask` のみ。`app` 層のミューテックスで直列にする（[design_csm_user_bank.md](../synth/design_csm_user_bank.md#7-並行性と所有権)） | `MidiEngineTask`、`CsmFrameTask` |
 | NJU72343（`VolumeController`経由のPIO 2-wire serial書き込み・シャドウ状態） | 起動時（スケジューラ開始前）は`Platform::Initialize()`と`main.cpp`、実行時は`InfoScreenTask`（`Settings > Volume`画面）。デバッグ専用の例外として`DebugTask`の`vraw`/`volzc`も書き込み可 | `InfoScreenTask`（`GetChannelVolume()`）、`DebugTask`の`vol` |
 

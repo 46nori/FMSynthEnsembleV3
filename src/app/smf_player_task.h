@@ -71,7 +71,7 @@ void RequestSetTempoScale(uint16_t percent);  // 再生中の曲のみに効く�
 void RequestSetDefaultTempoScale(uint16_t percent);  // 次に開始する曲から効く。範囲外は無視する
 void RequestLs();
 void RequestMount();  // SDカード抜き挿し後の手動復帰用
-void RequestSelectToneSet(uint16_t position);  // 0は内蔵の音色。発音は止まり、SMFは読み込み後に続きから再生する
+void RequestSelectToneSet(uint16_t position);  // 0はAuto、1はGM、2はXG、3はGS（ROMの音色セット）。4以降はtoneフォルダの.wopn。発音は止まり、SMFは読み込み後に続きから再生する
 void RequestToneList();
 
 /**

@@ -240,8 +240,8 @@ int c_help(token_list* t) {
         "shuffle <0|1> : Shuffle OFF/ON\n"
         "playmode <0|1> : Playback Mode 0=Single 1=Continuous\n"
         "mount     : Remount SD card (after removing/reinserting)\n"
-        "tones     : List tone sets (Built-in and tone/*.wopn)\n"
-        "tone <n>  : Select tone set by number shown by tones (0=Built-in)\n"
+        "tones     : List tone sets (Auto, GM, XG, GS and tone/*.wopn)\n"
+        "tone <n>  : Select tone set by number shown by tones (0=Auto, 1=GM, 2=XG, 3=GS)\n"
 #endif
         "";
 

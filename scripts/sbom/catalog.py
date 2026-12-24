@@ -271,11 +271,24 @@ COMPONENTS = [
         "name": "fmmidi instrument data",
         "supplier": "Yoshio Uno (yuno)",
         "root": ("repo", "src/drivers/fm/tone"),
-        "files": ["tone_table.inc"],
+        "files": ["tone_set_gm.inc"],
         "purl": "pkg:github/supercatexpert/fmmidi",
         "version": None,
         "licenses": ["BSD-3-Clause"],
-        "license_texts": [("header", "tone_table.inc")],
+        "license_texts": [("header", "tone_set_gm.inc")],
+    },
+    # xg.wopn（libOPNMIDI の fm_banks）から tools/gen_tone_table/ で生成してコミットしている。
+    # ROM の XG 音色セットとしてファームウェアに入る
+    {
+        "key": "xg-tones",
+        "name": "XG instrument data (xg.wopn)",
+        "supplier": 'Vitaliy Novichkov "Wohlstand"',
+        "root": ("repo", "src/drivers/fm/tone"),
+        "files": ["tone_set_xg.inc"],
+        "purl": "pkg:github/Wohlstand/libOPNMIDI",
+        "version": None,
+        "licenses": ["MIT"],
+        "license_texts": [("header", "tone_set_xg.inc")],
     },
 
     # ------------------------------------------------------------- ツールチェーン

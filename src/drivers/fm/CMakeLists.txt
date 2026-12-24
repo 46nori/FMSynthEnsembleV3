@@ -6,6 +6,7 @@ add_library(fm STATIC
     YM2608.cpp
     YMF288.cpp
     tone/FmTone.cpp
+    tone/FmToneRomSet.cpp
     tone/WopnReader.cpp
 )
 

@@ -18,6 +18,8 @@
 | [0010](0010-csm-bank-msb.md) | CSM の Bank Select MSB を 125 にする | 採用 |
 | [0011](0011-fm-tone-bank.md) | FM 音色を SD カードの WOPN ファイルから読み込み、バンクとして選ぶ | 採用 |
 | [0012](0012-tone-sysex-wopn-stream.md) | SysEx では WOPN ファイルの内容を送り、音色セットとして読み込む | 採用 |
+| [0013](0013-bundled-wopn-banks.md) | ROM に載せる FM 音色の元の WOPN を、ライセンスの確認できた 2 つに限ってリポジトリに同梱する | 採用 |
+| [0014](0014-rom-tone-set-by-profile-reset.md) | ROM の音色セットを ToneBank が引き、GM / XG / GS のリセットで切り替える | 採用 |
 
 ## 書き方
 
