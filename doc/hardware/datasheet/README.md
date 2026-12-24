@@ -14,6 +14,8 @@
 - [NEC PC-8801mkIIMR N88-BASIC / N88-日本語BASIC GUIDE BOOK](https://necretro.org/images/6/61/PC8801mkIIMR_N88BASICGuideBook_JP.pdf)  
 「付録3. シンセサイザICの構造」:YM2203アプリケーションマニュアルをもとに書かれている。
 - [PC-8801シリーズ マシン語サウンドプログラミング / 日高 徹 著 / アスキー出版局](https://archive.org/details/pc8801)
+- [FM音源スーパーサウンド : PC-8801mkⅡSR/PC-8001mkⅡSR/PC-6601SR/PC-6001mkⅡSR](https://dl.ndl.go.jp/pid/12434287)  
+  音色データの解析結果が掲載されている
 
 **注意: ディレクトリ内の以下のコンテンツは、[LICENSE](../../../LICENSE)が適用されないものとします。**
 
