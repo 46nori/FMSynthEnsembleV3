@@ -89,7 +89,7 @@ public:
      *          SingleモードではTrackEnded/TrackFailedで自動的にセッションを終了する
      *          （RepeatOne/LoopのときはTrackEndedで同曲繰り返し）。
      *          ContinuousモードではRepeatに従って連続再生し、TrackFailedは
-     *          Repeatモードに関係なく次の候補へ進み末尾では先頭へ戻る。全曲失敗の
+     *          Repeatモードに関係なく次の候補へ進み末尾では先頭へ戻る（順序は作り直さない）。全曲失敗の
      *          打ち切りは呼び出し側が連続失敗数で判断する。
      */
     SequenceStep Advance(SequenceAdvance kind, uint32_t seed);

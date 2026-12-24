@@ -25,8 +25,9 @@ SmfSdByteSource::~SmfSdByteSource() {
     Close();
 }
 
-bool SmfSdByteSource::OpenAt(const char* path, uint32_t byte_offset) {
+bool SmfSdByteSource::OpenAt(const char* path, uint32_t byte_offset, uint32_t end_offset) {
     Close();
+    remaining_ = end_offset > byte_offset ? end_offset - byte_offset : 0;
 
     FRESULT fr = f_open(&fil_, path, FA_READ);
     if (fr != FR_OK) {
@@ -63,6 +64,11 @@ bool SmfSdByteSource::ReadByte(uint8_t& out) {
         return false;
     }
 
+    if (remaining_ == 0) {
+        status_ = SmfByteSourceStatus::EndOfFile;
+        return false;
+    }
+
     UINT bytes_read = 0;
     if (f_read(&fil_, &out, 1, &bytes_read) != FR_OK) {
         status_ = SmfByteSourceStatus::IoError;
@@ -73,6 +79,7 @@ bool SmfSdByteSource::ReadByte(uint8_t& out) {
         return false;
     }
 
+    --remaining_;
     status_ = SmfByteSourceStatus::Ok;
     return true;
 }

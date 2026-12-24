@@ -241,7 +241,6 @@ enum class SmfEventKind : uint8_t {
     TempoChange,
     EndOfTrack,
     EndOfFile,
-    FormatError,
 };
 
 struct SmfEvent {
@@ -254,12 +253,12 @@ struct SmfEvent {
 
 struct SmfTrackInfo {
     uint32_t start_offset;  // MTrkのデータ開始オフセット（チャンクヘッダの直後）
-    uint32_t end_offset;
+    uint32_t end_offset;    // MTrkのデータの直後のオフセット
 };
 
 enum class SmfScanResult : uint8_t {
     Ok,
-    FormatError,     // MThd不正・チャンク破損など
+    FormatError,     // MThd不正・チャンク破損・対象外のフォーマットなど
     TooManyTracks,   // MTrk数がmax_tracksを超えた
 };
 
@@ -270,8 +269,8 @@ public:
     SmfScanResult ScanChunks(SmfByteSource& header_source, SmfTrackInfo* out_tracks,
                               uint8_t max_tracks, uint8_t& out_track_count,
                               bool* out_trailing_garbage = nullptr);
-    // ScanChunks の結果をもとに、各トラック開始位置へ位置決め済みのSmfByteSourceを渡して再生を開始する
-    bool Begin(SmfByteSource** track_sources, uint8_t track_count);
+    // ScanChunks の結果をもとに、各トラックの範囲だけを読むSmfByteSourceを渡して再生を開始する
+    bool Begin(SmfByteSource* const* track_sources, uint8_t track_count);
     bool NextEvent(SmfEvent& out);      // 次のイベントを1件取得（トラックマージ込み、シークしない）
     uint16_t TicksPerQuarterNote() const;
 };
@@ -281,12 +280,12 @@ public:
 
 `NextEvent()` はpull型のAPIとする。SmfPlayerTask側はdelta-timeを実時間に変換して待つ必要があり、呼ぶたびに1件返す形が自然に合う。コールバック/Sink方式（`MidiStreamAssembler`と同じ形）にすると、待機のタイミングをコールバック側から呼び出し側へ伝え返す必要が生じ、かえって複雑になる。
 
-- `MThd`: フォーマット種別（0/1）、トラック数、division（ticks per quarter note）を読む。SMPTE形式のdivision（top bit=1）は対象外
+- `MThd`: フォーマット種別（0/1）、トラック数、division（ticks per quarter note）を読む。format 2とSMPTE形式のdivision（top bit=1）は対象外で、`FormatError`を返す
 - 1つ以上のトラックを読み終えた後、チャンクヘッダが不完全（8バイトに満たない）、または宣言されたチャンク長が残りバイト数を超えるなど、チャンクとして辻褄が合わないデータが続く場合は、その時点でスキャンを打ち切り、末尾の異常データ（末尾に紛れ込んだ改行コード、チャンクヘッダを失った断片データなど）を無視して正常終了として扱う。`out_trailing_garbage`にtrueを書き込み、呼び出し側（`SmfPlayerTask`）が警告を表示する。1つもトラックが見つからないまま異常に到達した場合は演奏できる中身がないため`FormatError`のまま
 - `MTrk`: delta-time（VLQ）→ イベント本体の繰り返し。イベント本体がステータスバイトを省略した場合はランニングステータスを引き継ぐ（既存 `MidiParser` の前提と同じ）
 - メタイベント（`FF <type> <len> <data>`）はSMFフォーマット固有の情報でありMIDIチャンネルメッセージではないため、`ChannelMessage`/`SysEx`としては返さずパーサー内部で解釈する
   - Set Tempo（`FF 51 03`）: `TempoChange` として返す。以降のdelta-time→µs変換にこのtempoを使うのはSmfPlayerTask側の責務
-  - End of Track（`FF 2F 00`）: `EndOfTrack` を返す。全トラックが終端に達したら以降は `EndOfFile`
+  - End of Track（`FF 2F 00`）: `EndOfTrack` を返す。全トラックが終端に達したら以降は `EndOfFile`。End of Trackがないトラックは、チャンクの終わり（`end_offset`）で終端になる
   - Sequence/Track Name（`FF 03`）: `TrackName` として返す。Format 0/1の先頭トラックでは曲名として使われることが多い。バイト列は内部バッファ上限（32バイト）を超える分を切り詰めて返す（超過分は読み捨てる）
   - それ以外のメタイベント（Text/Copyright/Instrument Name/Lyric/Marker/Cue Point等）は読み飛ばす
 - SysExイベント（`F0`/`F7` で開始するSMF内SysExイベント）は `SysEx` として返す。バイト列は変更せずそのまま返し、意味解釈（`MidiSysEx::Classify()`）はSmfPlayerTaskが `MidiStreamAssembler::PushByte()` へ渡した先に委ねる。内部バッファ上限（`kMaxPendingEventBytes`、32バイト）を超えるSysExは返さずに読み飛ばす。独自拡張SysExは、上限以下でもSmfPlayerTaskのsinkが無視する
@@ -325,7 +324,7 @@ sequenceDiagram
     T->>SD: 1個目のSmfByteSourceでファイルを開く（先頭から）
     T->>P: ScanChunks() — MThd/MTrkのチャンク境界を順次読みするだけ（シーク不要）
     P-->>T: 各トラックのstart_offset/end_offset
-    T->>SD: トラックごとに個別のSmfSdByteSourceをOpenAt(path, start_offset)で開く（1トラック1回だけシーク）
+    T->>SD: トラックごとに個別のSmfSdByteSourceをOpenAt(path, start_offset, end_offset)で開く（1トラック1回だけシーク）
     T->>P: Begin(track_sources, track_count)
     Note over T,P: 以降のNextEvent()は各トラックを順方向にReadByteするだけ。シークなし
 ```
@@ -337,7 +336,8 @@ sequenceDiagram
 ```cpp
 class SmfSdByteSource : public SmfByteSource {
 public:
-    bool OpenAt(const char* path, uint32_t byte_offset);  // f_open + 1回だけf_lseek
+    // f_open + 1回だけf_lseek。end_offsetまで読んだらEndOfFileを返す
+    bool OpenAt(const char* path, uint32_t byte_offset, uint32_t end_offset = UINT32_MAX);
     bool ReadByte(uint8_t& out) override;                  // 以降は純粋にf_read前進のみ
 private:
     FIL fil_;
@@ -455,7 +455,7 @@ RP2040（`pico`）でのビルド実測:
 - `Ls`/`Play`のディレクトリ再帰走査（`Platform::ForEachSmfFile()`）は深さ6階層、1階層あたりのパス長192バイトが上限。当初`DIR`/`FILINFO`/パスバッファを再帰1段ごとにスタック確保していたところ、`FILINFO`だけで`FF_LFN_BUF+1`=256バイトあり、6階層の再帰で約4KBを消費して`TASK_STACK_SMF_PLAYER`をオーバーフローし、`vApplicationStackOverflowHook`の`for(;;)`で実機がハングする不具合が実機テストで見つかった（`ls`実行後にコンソール全体が無反応になる症状）。階層ごとの静的配列（`.bss`、約4KB）に持ち回す実装に修正済み。呼び出し元は`SmfPlayerTask`のみで走査も逐次処理のため、階層インデックスでの使い回しは安全
 - macOSでFAT/exFATボリュームにファイルをコピーすると、拡張属性・リソースフォーク保存用のAppleDouble companion file（`._元のファイル名`。拡張子だけでは本物のSMFと区別がつかない）が自動生成される。`Ls`/`Play`の走査からファイル名の`._`プレフィックスで明示的に除外している
 - `ls`で大量行（100件超）を一気に出力すると、UART送信またはターミナル側の受信バッファがマルチバイトUTF-8（日本語ファイル名等）の境界を跨いで文字化けする事例が実機で見つかった。`LsVisitor`が1行出力するごとに`vTaskDelay(2ms)`を挟んでバーストを緩和している。根本原因（ファームウェア側のUART送信かターミナル側の受信処理か）は未特定
-- **SDカード抜去後の復帰**: `hw_config.c`のピン配線にCard Detectピンがないため、カードの抜き挿しをハードウェア的に検知する手段がない。抜去は実際のI/Oが失敗して初めて分かる。対応として、`Platform::ForEachSmfFile()`の起点（ルートディレクトリの`f_opendir`）と`SmfSdByteSource::OpenAt()`が`FR_DISK_ERR`/`FR_NOT_READY`を検出した場合に1回だけ`Platform::RemountSdCard()`（`f_mount()`の強制再実行）を試みてから操作をやり直す。再生中のストリーミング読み込み（`ReadByte()`）はこの対象外とし、現在の曲を停止して再生列の次の曲へ進む。カード全体が読めなければ連続失敗数が範囲の曲数に達した時点で`Idle`へ戻る。手動での明示的な再マウント用に`mount`コマンドも用意する（DebuggerTaskから直接FatFsを呼ばず、他コマンドと同様SmfPlayerTask経由のfire-and-forgetとする一元化ルールを維持）。
+- **SDカード抜去後の復帰**: `hw_config.c`のピン配線にCard Detectピンがないため、カードの抜き挿しをハードウェア的に検知する手段がない。抜去は実際のI/Oが失敗して初めて分かる。対応として、`Platform::ForEachSmfFile()`の起点（ルートディレクトリの`f_opendir`）と`SmfSdByteSource::OpenAt()`が`FR_DISK_ERR`/`FR_NOT_READY`を検出した場合に1回だけ`Platform::RemountSdCard()`（`f_mount()`の強制再実行）を試みてから操作をやり直す。再生中のストリーミング読み込み（`ReadByte()`）はこの対象外とし、現在の曲を停止して再生列の次の曲へ進む。次の曲を探すディレクトリ走査も失敗すれば、カードが読めないとみなして`Idle`へ戻る。手動での明示的な再マウント用に`mount`コマンドも用意する（DebuggerTaskから直接FatFsを呼ばず、他コマンドと同様SmfPlayerTask経由のfire-and-forgetとする一元化ルールを維持）。
 
   当初「`f_mount()`をopt=1の強制マウントで呼び直せば、`disk_initialize()`経由でカード初期化シーケンスがやり直される」と想定していたが、実機で`mount`コマンドを試したところ抜去→挿し直し後も`FR_DISK_ERR`で失敗した。原因は`no-OS-FatFS-SD-SDIO-SPI-RPi-Pico`の`sd_card_spi_init()`にあり、状態フラグ`STA_NOINIT`がクリアされたまま（＝初回マウント成功後の状態）だと「既に初期化済み」とみなしてカードの再走査そのものをスキップする。抜去時に何もこのフラグを再セットしないため、`f_mount()`を呼び直すだけでは実際のカード再走査が行われない。
 

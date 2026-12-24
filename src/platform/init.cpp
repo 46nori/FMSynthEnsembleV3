@@ -319,8 +319,8 @@ std::unique_ptr<FmSystem> SetupFmModules(Error* out_error) {
         }
         if (IsYmf288(&fs->devices[dock])) {
             // YMF288 を検出（ネイティブモード確立済み）。
-            // タイミングは YM2608 と同等で安全。
-            fm_device_init(&fs->devices[dock], &fs->bus, dock, FM_DEVICE_YM2608, kYmf288Clock);
+            // バスのタイミングは YM2608 と同じでよく、0x28 の書き込み後の待ちだけが長い。
+            fm_device_init(&fs->devices[dock], &fs->bus, dock, FM_DEVICE_YMF288, kYmf288Clock);
             fs->module_ptr[dock] = std::make_unique<YMF288>(&fs->devices[dock], dock);
             fs->module_info[dock].type = ModuleType::YMF288;
             std::printf("Dock%d: YMF288\n", dock);

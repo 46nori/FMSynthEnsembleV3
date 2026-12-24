@@ -89,7 +89,9 @@ SmfScanResult SmfParser::ScanChunks(SmfByteSource& header_source, SmfTrackInfo* 
         return SmfScanResult::FormatError;
     }
     pos += 6;
-    (void)format;
+    if (format > 1) {
+        return SmfScanResult::FormatError;  // format 2は独立した曲の集まりで、1曲として再生できない
+    }
     (void)ntrks;  // MTrkチャンクを実走査して数えるため、ヘッダ記載値は使わない
 
     if ((division & 0x8000) || division == 0) {
@@ -403,7 +405,7 @@ bool SmfParser::NextEvent(SmfEvent& out) {
         break;
     }
 
-    if (out.kind == SmfEventKind::EndOfTrack || out.kind == SmfEventKind::FormatError) {
+    if (out.kind == SmfEventKind::EndOfTrack) {
         track.next_event_abs_tick = kEndOfTrackTick;
     } else {
         DecodeNextPendingEvent(track);

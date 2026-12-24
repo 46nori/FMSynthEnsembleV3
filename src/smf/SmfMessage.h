@@ -18,7 +18,6 @@ enum class SmfEventKind : uint8_t {
     TempoChange,     // Set Tempoメタイベント
     EndOfTrack,      // あるトラックの終端
     EndOfFile,       // 全トラックが終端に達した
-    FormatError,     // チャンク破損・VLQ異常等、続行不能な解釈エラー
 };
 
 /**
@@ -39,7 +38,7 @@ struct SmfEvent {
  */
 struct SmfTrackInfo {
     uint32_t start_offset = 0;  // MTrkのデータ開始オフセット（チャンクヘッダの直後）
-    uint32_t end_offset = 0;
+    uint32_t end_offset = 0;    // MTrkのデータの直後のオフセット。トラックのSmfByteSourceはここで終端にする
 };
 
 /**
@@ -47,7 +46,7 @@ struct SmfTrackInfo {
  */
 enum class SmfScanResult : uint8_t {
     Ok,
-    FormatError,    // MThd不正・チャンク破損など
+    FormatError,    // MThd不正・チャンク破損・対象外のフォーマット（format 2、SMPTE形式）など
     TooManyTracks,  // MTrk数がmax_tracksを超えた
 };
 

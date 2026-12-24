@@ -195,7 +195,8 @@ int fm_device_init(fm_device_t *dev, fm_bus_t *bus,
                    fm_master_clock_hz_t master_clock_hz)
 {
     if (chip_id > 3u) return -1;
-    if (device_type != FM_DEVICE_YM2203 && device_type != FM_DEVICE_YM2608) return -1;
+    if (device_type != FM_DEVICE_YM2203 && device_type != FM_DEVICE_YM2608 &&
+        device_type != FM_DEVICE_YMF288) return -1;
     if (master_clock_hz == 0u) return -1;
 
     dev->chip_id         = chip_id;
@@ -210,6 +211,8 @@ int fm_device_init(fm_device_t *dev, fm_bus_t *bus,
     dev->wait_table.w47  = fm_wait_count( 47u, ph, mh);
     dev->wait_table.w83  = fm_wait_count( 83u, ph, mh);
     dev->wait_table.w576 = fm_wait_count(576u, ph, mh);
+    /* YMF288 だけは 0x28 のデータライト後に 192 サイクル要る（YMF288 データシート 5-5-2） */
+    dev->wait_table.w_key = fm_wait_count(device_type == FM_DEVICE_YMF288 ? 192u : 83u, ph, mh);
 
     return 0;
 }
@@ -311,8 +314,7 @@ uint8_t fm_read_reg_data_raw(fm_bus_t *bus, uint8_t chip_id,
    - YM2608 も、待ち 0 で SSG を頻繁に書くと書き込みが失われることを実機で確認した
      （データシートにない制約。YM2203 は未確認）
    - I/O PortA/B (0x0e/0x0f) は YM2608 / YM2203 で W1=0 だと直前に書いた FM レジスタが
-     反映されない（実測での最小必要値は 3 サイクル）
-   YMF288 は device_type が YM2608 と同じで、チップごとに分けることもできない。 */
+     反映されない（実測での最小必要値は 3 サイクル） */
 static bool fm_addr_is_ssg(uint8_t addr, uint8_t a1)
 {
     return a1 == 0u && addr <= 0x0fu;
@@ -332,7 +334,7 @@ static uint32_t get_w1_count(const fm_device_t *dev, uint8_t addr, uint8_t a1)
     if (a1 == 0u && addr >= 0x10u && addr <= 0x1du) {
         return dev->wait_table.w17;
     }
-    if (addr >= 0x21u && addr <= 0xb6u) {
+    if (addr >= 0x20u && addr <= 0xb6u) {
         return dev->wait_table.w17;
     }
     return dev->wait_table.w0;
@@ -355,7 +357,10 @@ static uint32_t get_w2_count(const fm_device_t *dev, uint8_t addr, uint8_t a1)
     if (a1 == 0u && addr >= 0x11u && addr <= 0x1du) {
         return dev->wait_table.w83;
     }
-    if (addr >= 0x21u && addr <= 0x9eu) {
+    if (addr == 0x28u) {
+        return dev->wait_table.w_key;
+    }
+    if (addr >= 0x20u && addr <= 0x9eu) {  /* 0x20 は YMF288 のモード設定。15 サイクル要る */
         return dev->wait_table.w83;
     }
     if (addr >= 0xa0u && addr <= 0xb6u) {
@@ -369,7 +374,7 @@ void write_reg(const fm_device_t *dev, uint8_t addr, uint8_t a1, uint8_t data)
     assert(dev != NULL && dev->bus != NULL);
     assert(addr <= 0xb6u);
     assert(a1 <= 1u);
-    assert(dev->device_type == FM_DEVICE_YM2608 || a1 == 0u);
+    assert(dev->device_type != FM_DEVICE_YM2203 || a1 == 0u);
 
     uint32_t w1 = get_w1_count(dev, addr, a1);
     uint32_t w2 = get_w2_count(dev, addr, a1);
@@ -389,7 +394,7 @@ void write_reg_data(const fm_device_t *dev, uint8_t a1, uint8_t data)
 {
     assert(dev != NULL && dev->bus != NULL);
     assert(a1 <= 1u);
-    assert(dev->device_type == FM_DEVICE_YM2608 || a1 == 0u);
+    assert(dev->device_type != FM_DEVICE_YM2203 || a1 == 0u);
 
     /* Pattern-2 data phase (A0=1). W_count follows latched ADPCM reg (0x08): W2=0. */
     const uint32_t w2 = get_w2_count(dev, 0x08u, a1);
@@ -406,7 +411,7 @@ uint8_t read_status(const fm_device_t *dev, uint8_t a1)
 {
     assert(dev != NULL && dev->bus != NULL);
     assert(a1 <= 1u);
-    assert(dev->device_type == FM_DEVICE_YM2608 || a1 == 0u);
+    assert(dev->device_type != FM_DEVICE_YM2203 || a1 == 0u);
 
     const uint32_t ns_min = (a1 == 0u) ? 250u : 380u;  /* Status1 (A1=1): Tacc 380 ns */
     uint32_t tacc = fm_tacc_count(ns_min, dev->bus->pio_hz);
@@ -422,7 +427,7 @@ uint8_t read_reg(const fm_device_t *dev, uint8_t addr, uint8_t a1)
 {
     assert(dev != NULL && dev->bus != NULL);
     assert(a1 <= 1u);
-    assert(dev->device_type == FM_DEVICE_YM2608 || a1 == 0u);
+    assert(dev->device_type != FM_DEVICE_YM2203 || a1 == 0u);
     assert((a1 == 0u && addr <= 0x0fu) || (a1 == 0u && addr == 0xffu) ||
            (a1 == 1u && (addr == 0x08u || addr == 0x0fu)));
 
@@ -444,7 +449,7 @@ uint8_t read_reg_data(const fm_device_t *dev, uint8_t a1)
 {
     assert(dev != NULL && dev->bus != NULL);
     assert(a1 <= 1u);
-    assert(dev->device_type == FM_DEVICE_YM2608 || a1 == 0u);
+    assert(dev->device_type != FM_DEVICE_YM2203 || a1 == 0u);
 
     const uint32_t ns_min = (a1 == 0u) ? 400u : 380u;
     const uint32_t tacc = fm_tacc_count(ns_min, dev->bus->pio_hz);

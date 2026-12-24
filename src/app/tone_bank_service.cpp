@@ -29,6 +29,7 @@ constexpr int kUnloadTimeoutMs = 1000;
 
 SemaphoreHandle_t     gMutex       = nullptr;
 bool                  gFileLoading = false;  // gMutex を持って読み書きする
+uint32_t              gUnloadRequests = 0;   // 送った ToneBankUnload の数。gMutex を持って読み書きする
 std::atomic<uint16_t> gCurrentSet{0};
 
 // 読み込んだ音色を捨てる。表を読む MidiEngineTask 自身に捨てさせ、完了を待つ。gMutex を持って呼ぶ
@@ -36,15 +37,17 @@ bool UnloadToneBank() {
     if (!ToneBank::GetInstance().Loaded()) {
         return true;
     }
-    const uint32_t before = gToneBankUnloadSeq.load(std::memory_order_acquire);
     MidiControlEvent event{};
     event.type = MidiControlType::ToneBankUnload;
     event.timestamp_us = static_cast<uint32_t>(time_us_64());
     if (!MidiIpcSendMidiControl(event)) {
         return false;
     }
+    // 送った数と処理した数を比べる。前の要求がタイムアウトしたあとで遅れて処理されても、
+    // この要求の完了と取り違えない
+    ++gUnloadRequests;
     for (int i = 0; i < kUnloadTimeoutMs; ++i) {
-        if (gToneBankUnloadSeq.load(std::memory_order_acquire) != before) {
+        if (gToneBankUnloadSeq.load(std::memory_order_acquire) == gUnloadRequests) {
             return true;
         }
         vTaskDelay(pdMS_TO_TICKS(1));

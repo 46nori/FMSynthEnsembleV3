@@ -106,6 +106,10 @@ void UsbMidiTask(void* /*param*/) {
 #endif
         sink.Pump();
         if (!Debugger::gMidiMode) {
+            // 受信を止めている間のデータは捨てる。溜めておくと、戻したときに古い演奏が鳴る
+            uint8_t discarded[32];
+            while (tud_midi_n_stream_read(0, 0, discarded, sizeof(discarded)) > 0) {
+            }
             vTaskDelay(pdMS_TO_TICKS(1));
             continue;
         }
