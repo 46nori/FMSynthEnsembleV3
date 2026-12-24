@@ -6,6 +6,7 @@
 //
 #include "smf_player_task.h"
 
+#include <atomic>
 #include <cstdio>
 #include <cstring>
 
@@ -21,6 +22,7 @@
 #include "smf_sd_byte_source.h"
 #include "smf_directory.h"
 #include "init.h"
+#include "task_config.h"
 #include "tone_bank_loader.h"
 #include "config.h"
 #include "PlaybackSequence.h"
@@ -82,6 +84,40 @@ bool PopCommand(SmfCommandMessage* out) {
     }
     taskEXIT_CRITICAL();
     return popped;
+}
+
+// ListFiles()の依頼。呼び出し元のスタックにあり、doneがtrueになるまで有効
+struct ListFilesRequest {
+    SmfPlayer::FileList      list;
+    Platform::SmfFileVisitor visitor;
+    void*                    context;
+    bool                     result = false;
+    std::atomic<bool>        done{false};
+};
+
+std::atomic<ListFilesRequest*> gListFilesRequest{nullptr};
+
+// 依頼があれば走査する。SDカードがないと再マウントの待ちが長いので、その間に
+// MidiPanelTaskなどを止めないよう、依頼元と同じ優先度に下げて走査する
+void ServiceListFilesRequest() {
+    ListFilesRequest* request = gListFilesRequest.exchange(nullptr, std::memory_order_acquire);
+    if (request == nullptr) {
+        return;
+    }
+    vTaskPrioritySet(nullptr, TASK_PRIORITY_INFO_SCREEN);
+    switch (request->list) {
+    case SmfPlayer::FileList::All:
+        request->result = Platform::ForEachSmfFile(request->visitor, request->context);
+        break;
+    case SmfPlayer::FileList::Playlist:
+        request->result = Platform::ForEachPlaylistFile(request->visitor, request->context);
+        break;
+    case SmfPlayer::FileList::Tone:
+        request->result = Platform::ForEachToneFile(request->visitor, request->context);
+        break;
+    }
+    vTaskPrioritySet(nullptr, TASK_PRIORITY_SMF_PLAYER);
+    request->done.store(true, std::memory_order_release);  // これ以降、requestに触れない
 }
 
 // 再生状態のスナップショット。SmfPlayerTaskだけが書き、GetStatus()がコピーを返す
@@ -881,6 +917,19 @@ void SmfPlayer::RequestMount()                         { SendCommand(SmfCommand:
 void SmfPlayer::RequestSelectToneSet(uint16_t position) { SendCommand(SmfCommand::SelectToneSet, position); }
 void SmfPlayer::RequestToneList()                      { SendCommand(SmfCommand::ToneList, 0); }
 
+bool SmfPlayer::ListFiles(FileList list, Platform::SmfFileVisitor visitor, void* context) {
+    while (gSmfPlayerTaskHandle == nullptr) {
+        vTaskDelay(1);
+    }
+    ListFilesRequest request{list, visitor, context};
+    gListFilesRequest.store(&request, std::memory_order_release);
+    xTaskNotifyGive(gSmfPlayerTaskHandle);
+    while (!request.done.load(std::memory_order_acquire)) {
+        vTaskDelay(pdMS_TO_TICKS(5));
+    }
+    return request.result;
+}
+
 SmfPlayer::Status SmfPlayer::GetStatus() {
     Status status;
     taskENTER_CRITICAL();
@@ -898,6 +947,7 @@ void SmfPlayerTask(void* /*param*/) {
     for (;;) {
         const TickType_t wait = runner.WaitTicks();
         if (ulTaskNotifyTake(pdTRUE, wait) > 0) {
+            ServiceListFilesRequest();
             SmfCommandMessage cmd;
             while (PopCommand(&cmd)) {
                 switch (cmd.type) {

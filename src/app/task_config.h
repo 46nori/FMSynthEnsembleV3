@@ -31,12 +31,13 @@ static constexpr UBaseType_t TASK_PRIORITY_DEBUG       = 1;                     
 static constexpr uint32_t TASK_STACK_CSM         = 512; // 2KB
 static constexpr uint32_t TASK_STACK_MIDI_ENGINE = 640; // 2.5KB（MIDI + TickVibrato）
 static constexpr uint32_t TASK_STACK_USB         = 768; // 3KB
-// 1024語(4KB): SDカードI/O + SMFパース + LFN作業バッファに加え、Ls/Playの
-// ディレクトリ再帰走査（1段ごとにFILINFO 256バイト+パスバッファを消費）を含む
-static constexpr uint32_t TASK_STACK_SMF_PLAYER  = 1024; // 4KB
+// FatFsのパス操作（f_open、f_opendir、f_readdir、f_close）は、呼び出しごとにLFN 512バイトと
+// exFAT 608バイトの作業バッファをスタックに置く。その上に、曲の開始処理の約1.5KBと、
+// フォルダの走査の再帰（kMaxDirectoryDepth段）が重なる
+static constexpr uint32_t TASK_STACK_SMF_PLAYER  = 1536; // 6KB
 static constexpr uint32_t TASK_STACK_MIDI_PANEL  = 256; // 1KB
 // LcdMenuのMenuScreen構築・CharacterDisplayRendererの文字列組み立てで使うスタックに
-// 余裕を持たせた値。
+// 余裕を持たせた値。FatFsは呼ばない（SDカードの走査はSmfPlayerTaskに頼む）。
 static constexpr uint32_t TASK_STACK_INFO_SCREEN = 768; // 3KB
 static constexpr uint32_t TASK_STACK_DEBUG       = 384; // 1.5KB
 

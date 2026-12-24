@@ -108,7 +108,7 @@ sequenceDiagram
 - チャンネルの Bank と Program は変えない。コントローラは、発音の停止で Hold1 が解除される以外は変えない
 - MIDI のリセットでは、読み込んだ音色セットは捨てない（ROM の音色セットの切り替えは [GM / XG / GS のリセット](#gm--xg--gs-のリセット)）
 
-FatFs へのアクセスを `SmfPlayerTask` にまとめているので、デバッガの一覧表示と読み込みもこのタスクで行う。LCD メニューの一覧は、SMF の一覧と同じく起動時に画面側で作る（[design_smf_player.md](../smf/design_smf_player.md#43-fatfsアクセスの一元化とff_fs_reentrant)）。
+FatFs へのアクセスを `SmfPlayerTask` にまとめているので、デバッガの一覧表示と読み込みもこのタスクで行う。LCD メニューの一覧も、SMF の一覧と同じく、起動時に画面側からこのタスクに走査を頼んで作る（[design_smf_player.md](../smf/design_smf_player.md#43-fatfsアクセスの一元化とff_fs_reentrant)）。
 
 ### 音量の調整
 

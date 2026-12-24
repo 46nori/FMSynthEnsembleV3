@@ -218,7 +218,7 @@ int c_help(token_list* t) {
         "mm [0-1]  : MIDI Mode 0:Ignore MIDI, 1:Process MIDI\n"
         "mp [0-1]  : MIDI Panel 0:Disable scan/Tick, 1:Enable (for A/B comparison)\n"
         "cs [st]   : MIDI Channel ON/OFFStatus\n"
-        "stats     : Statistics\n"
+        "stats     : Statistics, task stacks and RTOS heap\n"
         "mreset    : MIDI Reset\n"
         "vol       : Dump volume table\n"
         "vraw <c> <ch> <val> : Set raw NJU72343 value (c=0/1, ch=0-7 A-H)\n"
@@ -545,8 +545,26 @@ int c_vibrato(token_list* t) {
 /*********************************************************
  * Statistics
  *********************************************************/
+// 各タスクのスタックの最小残量と、FreeRTOSヒープの残量を表示する
+void PrintTaskStats() {
+    constexpr UBaseType_t kMaxTasks = 16;
+    static TaskStatus_t tasks[kMaxTasks];
+    const UBaseType_t count = uxTaskGetSystemState(tasks, kMaxTasks, nullptr);
+    std::printf("Task        : Prio  Min free stack [bytes]\n");
+    for (UBaseType_t i = 0; i < count; ++i) {
+        std::printf("%-12s: %4u  %u\n", tasks[i].pcTaskName,
+                    static_cast<unsigned>(tasks[i].uxCurrentPriority),
+                    static_cast<unsigned>(tasks[i].usStackHighWaterMark * sizeof(StackType_t)));
+    }
+    std::printf("RTOS heap   : free %u, min free %u / %u\n",
+                static_cast<unsigned>(xPortGetFreeHeapSize()),
+                static_cast<unsigned>(xPortGetMinimumEverFreeHeapSize()),
+                static_cast<unsigned>(configTOTAL_HEAP_SIZE));
+}
+
 int c_midi_stats(token_list* t) {
     (void)t;
+    PrintTaskStats();
     Debugger::SendCommand(Debugger::DebugCommandId::Stats, 0);
     return NO_ERROR;
 }

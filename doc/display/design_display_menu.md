@@ -386,7 +386,7 @@ Play SMF・Playlist・Transport・Repeat・Shuffleの動作は [design_smf_playb
 - **1ファイル1行の`ItemCommand`**: ファイル名だけをラベルにして1行を専有できる。ラベルと値を1行で共有する`ItemList`では、「Play SMF: 」のラベルが約10桁を占めて20桁の画面に値が収まらず、常に横スクロールが必要になる。`ItemList`は編集モードで「押して選ぶ→もう一度押して確定」の2段階操作になる。`ItemCommand`ならPUSH一発で再生でき、これらの問題が無い
 - **表示はファイル名のみ**: `ForEachSmfFile()`が返すSDボリューム上のフルパス（例: `0:/MIDI/Misc/xxx.mid`）はディレクトリ部分で20桁を超えるため、最後の`/`より後ろだけを表示する。異なるディレクトリの同名ファイルは区別できない
 - **コールバックのテンプレート生成**: `ItemCommand`のコールバックは引数を取らない関数ポインタ（`void(*)()`）でファイル位置を渡せない。そのため、ファイル位置ごとの関数`PlaySmfFileAt<Index>()`をテンプレートで機械的に生成し、コンパイル時に関数ポインタ表を作る
-- **ファイル数の上限**: `config.h`の`MENU_MAX_SMF_FILES`は既定値255で、LcdMenuの項目位置（`cursor`・`view`）が`uint8_t`で1画面の項目数が最大256のため。256件でも収まる計算だが、`uint8_t`の境界を実機で検証していないため、1件の余裕を残して255件を上限にしている。超えたファイルはメニューに出ない（シリアルデバッガの`smf play`からは再生できる）。SDカードの走査は`InfoScreenTask`の起動時に1回だけ行い、ファイル数に比例して時間がかかる
+- **ファイル数の上限**: `config.h`の`MENU_MAX_SMF_FILES`は既定値255で、LcdMenuの項目位置（`cursor`・`view`）が`uint8_t`で1画面の項目数が最大256のため。256件でも収まる計算だが、`uint8_t`の境界を実機で検証していないため、1件の余裕を残して255件を上限にしている。超えたファイルはメニューに出ない（シリアルデバッガの`play`からは再生できる）。SDカードの走査は起動時に1回だけ`SmfPlayerTask`に頼み（`SmfPlayer::ListFiles()`）、ファイル数に比例して時間がかかる
 
 ### 7.3 LED表示モード切替（Settings > LED Mode）
 
@@ -474,7 +474,7 @@ RTL（リズム全体の音量）は変更時に全モジュールへ即時反�
 
 ## 8. リソースと制約
 
-- **スタック**: `TASK_STACK_INFO_SCREEN`は768 word（3KB）。LcdMenuの`MenuScreen`構築と`CharacterDisplayRenderer`の文字列組み立てに余裕を持たせる。SDカードのディレクトリ走査（`ForEachSmfFile()`）はバッファを静的配列で持つため、ファイル数が増えてもスタックは増えない
+- **スタック**: `TASK_STACK_INFO_SCREEN`は768 word（3KB）。LcdMenuの`MenuScreen`構築と`CharacterDisplayRenderer`の文字列組み立てに余裕を持たせる。SDカードの走査は`SmfPlayerTask`に頼むので、FatFsの作業バッファはこのスタックに載らない
 - **ヒープフラグメンテーション**: LcdMenu内の`std::vector`は`MenuScreen::items`（`MenuScreen`構築時に一度だけ渡される`MenuItem*`配列）が唯一のコア利用箇所で、`addItem`/`removeItemAt`/`clear`等による実行時の再構築は使わないため、起動後の追加ヒープ確保は発生しない。使う`MenuItem`は`ItemCommand`/`ItemToggle`/`ItemSubMenu`/`ItemLabel`、および音量調整（[7.4節](#74-音量調整settings--volume)、[7.5節](#75-リズム音量補正settings--rhythmvol)）とTempo行（Play Options・Transport画面、[design_smf_playback.md 8](../smf/design_smf_playback.md#8-lcd-メニューとの連携)）の`VolumeItem`（`VolumeDbWidget`・`VolumeOffsetWidget`・`RhythmLevelWidget`・`TempoPercentWidget`・`TempoScaleWidget`のいずれか付き）に限る。`ItemWidget`が内部で持つ`std::vector<BaseWidget*>`・`WidgetRange`（`VolumeDbWidget`/`VolumeOffsetWidget`/`RhythmLevelWidget`/`TempoPercentWidget`/`TempoScaleWidget`）は構築時に1回だけ確保され、編集操作（`UP`/`DOWN`/`PUSH`/`BACK`）は数値の増減のみでヒープ再確保を伴わない。`ItemInput`/`ItemInputCharset`（自由テキスト編集項目）は、編集セッション中にキー入力のたびに`new char[]`を再確保する実装のため使わない
 - **Play SMFのファイル数とメモリ**: `MENU_MAX_SMF_FILES`に比例して、ファイル名バッファ（RAM）、再生コールバック表と再生関数（flash）、メニュー項目（`ItemCommand`、1件ずつヒープに確保）が増える。上限の255件でも合計は数KBから十数KBに収まり、RP2350のSRAM（520KB）に対して問題にならない。1件あたりの概算は`config.h`のコメントに記載する
 - **`InfoScreenTask`の周期**: 演奏状態に関わらず`INFO_SCREEN_POLL_PERIOD_MS`（20ms）で起床し、ステータス行の更新、ジョイスティックのポーリングとその前後の画面同期（`AppUi::SyncBeforeInput()` / `AppUi::SyncAfterInput()`）、`menu.poll()`を行う。`OpnMidiPanelDriver`のデバウンス確定周期（4列 × `MIDI_PANEL_PERIOD_MS` = 16ms）より短く、取りこぼしは無い。System InfoのVoice/CSM数の再描画は、I2C書き込み量を抑えるため1000ms周期に分けている

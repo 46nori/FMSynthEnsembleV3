@@ -23,7 +23,7 @@ namespace AppUi {
  * @brief メニュー画面ツリーを構築する
  * @param [in] ctx タスク起動時に確定しているコンテキスト（非所有、プログラム終了まで有効なこと）
  * @return ルート(Home)画面
- * @details 起動時に1度だけ呼ぶ。SDカード上のSMFファイル列挙もここで行う。
+ * @details 起動時に1度だけ呼ぶ。SDカード上の一覧はSmfPlayerTaskに走査を頼み、終わるまで待つ。
  */
 MenuScreen* BuildRootScreen(const InfoScreenTaskContext& ctx);
 

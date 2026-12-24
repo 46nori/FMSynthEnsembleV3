@@ -261,13 +261,13 @@ SmfScreens BuildSmfScreens() {
     SmfListContext smfCtx;
     smfCtx.max = kMaxSmfFiles;
     smfCtx.names = g_smfFileNames;
-    Platform::ForEachSmfFile(&CollectSmfFile, &smfCtx);
+    SmfPlayer::ListFiles(SmfPlayer::FileList::All, &CollectSmfFile, &smfCtx);
     g_playSmfScreen = BuildFileListScreen(g_smfFileNames, smfCtx.count, kPlaySmfCallbacks);
 
     SmfListContext playlistCtx;
     playlistCtx.max = kMaxPlaylistFiles;
     playlistCtx.names = g_playlistFileNames;
-    Platform::ForEachPlaylistFile(&CollectSmfFile, &playlistCtx);
+    SmfPlayer::ListFiles(SmfPlayer::FileList::Playlist, &CollectSmfFile, &playlistCtx);
     g_playlistScreen =
         BuildFileListScreen(g_playlistFileNames, playlistCtx.count, kPlaylistCallbacks);
 

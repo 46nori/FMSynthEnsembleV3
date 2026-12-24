@@ -121,7 +121,7 @@ MenuScreen* BuildToneSetScreen() {
     items.reserve(kMaxItems);
     AddFixedItems(items);
 #if BUILD_SD_CARD
-    Platform::ForEachToneFile(&CollectToneFile, nullptr);
+    SmfPlayer::ListFiles(SmfPlayer::FileList::Tone, &CollectToneFile, nullptr);
     for (int i = kFixedItems; i < g_count; ++i) {
         g_items[i] = ITEM_COMMAND(g_labels[i], kSelectCallbacks[i]);
         items.push_back(g_items[i]);
