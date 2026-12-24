@@ -6,6 +6,8 @@
 //
 #pragma once
 
+#include <initializer_list>
+
 #include "OpnFeatures.h"
 #include "opn_piolib.h"
 
@@ -63,6 +65,13 @@ public:
             break;
         default:
             break;
+        }
+    }
+
+    void Reset() override {
+        rtm_set_total_level(0x00);
+        for (const int inst : {RtmInst::BD, RtmInst::SD, RtmInst::TOP, RtmInst::HH, RtmInst::TOM, RtmInst::RIM}) {
+            rtm_set_inst_level(inst, 0x00, 0xc0);
         }
     }
 

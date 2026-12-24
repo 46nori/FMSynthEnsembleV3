@@ -147,7 +147,8 @@ synth/
 ├── MidiProcessor.h/cpp        MIDI メッセージの受信・ディスパッチ
 ├── tone/ToneBank.h/cpp        Bank / Program から FM 音色を選ぶ
 ├── tone/ToneSysExReceiver.h/cpp  音色の SysEx の解釈
-├── VoiceLimits.h              Voice 数の静的上限（最大 4 モジュール × 6ch + CSM 1）
+├── VendorSysEx.h              CSM と音色の SysEx で共通の書式（チェックサム、返信の組み立て）
+├── VoiceLimits.h              Voice 数の静的上限（最大 4 モジュール × 6ch + CSM 1）と、CSM が使うモジュール数
 ├── channel/                   MIDI チャンネルの抽象化 (Note/Rhythm)
 │   ├── MidiChannel            チャンネル基底クラス
 │   ├── NoteChannel            Note チャンネル
@@ -238,6 +239,7 @@ TinyUSB の `tud_task()` 呼び出しと MIDI ストリーム読み出し (`tud_
 | `volume_controller.h/cpp` | NJU72343 電子ボリューム制御のボード固有ラッパー。PIO1/GPIO27/28 の所有と音量 API を提供する |
 | `isr.h/cpp` | GPIO 割り込みの登録・有効化 API（`FM_IRQ` 等） |
 | `smf_sd_byte_source.h/cpp`（`BUILD_SD_CARD=ON`時） | `src/smf/` の `SmfByteSource` インターフェースをSDカードファイルで実装。FatFsの実アクセスはこのファイルに閉じる |
+| `sd_card_error.h`（`BUILD_SD_CARD=ON`時） | カードの抜去などで再マウントが要る FatFs のエラーかを判定する |
 | `smf_directory.h/cpp`（`BUILD_SD_CARD=ON`時） | SDカード上の`.mid`/`.midi`/`.smf`ファイルを再帰的に列挙する（`ForEachSmfFile()`）。`playlist`フォルダ直下を名前昇順で列挙する（`ForEachPlaylistFile()`）。`tone`フォルダ直下の`.wopn`も同じ順で列挙する（`ForEachToneFile()`） |
 | `display.h/cpp`（`BUILD_I2C_DISPLAY=ON`時） | I2C バスとキャラクタ LCD の所有・初期化。ステータス行用の書き込み API と、LcdMenu 向けの `CharacterDisplayInterface` を提供する |
 | `lcd_character_display_adapter.h/cpp`（`BUILD_I2C_DISPLAY=ON`時） | LcdMenu の `CharacterDisplayInterface` を `drivers/display` で実装するアダプタ |

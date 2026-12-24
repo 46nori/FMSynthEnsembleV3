@@ -43,9 +43,9 @@ struct FmSystem {
  * @details
  *   - stdio (UART + USB) の初期化
  *   - GPIO 初期化・FM LSI リセット
- *   - FM バス (PIO0) 初期化
  *   - NJU72343 ボリュームコントローラ (PIO1) 初期化
- *   - SD カード (SPI0) 初期化・マウント
+ *   - SD カード (SPI0) 初期化・マウント（BUILD_SD_CARD 時）
+ *   - ディスプレイ用 I2C バス (I2C0) 初期化（BUILD_I2C_DISPLAY 時）
  *   - TinyUSB MIDI デバイス初期化
  */
 void Initialize();

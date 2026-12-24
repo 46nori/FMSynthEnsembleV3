@@ -127,7 +127,6 @@ public:
     /**
      * @brief パン（LR 出力）のみ設定する
      * @param lr  Output Both(0xc0), Left(0x80), Right(0x40)
-     * @details ビブラート深さとは無関係。以前の SetModulation にあった HW LFO/PMS は使用しない。
      */
     void SetPan(uint8_t lr) override;
 

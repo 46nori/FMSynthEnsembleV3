@@ -30,8 +30,8 @@ typedef uint8_t  fm_chip_id_t;
  * Entries correspond to the distinct W1/W2 φM cycle values in the spec.
  * --------------------------------------------------------------------------*/
 typedef struct {
-    uint32_t w0;    /* N=0   – SSG / ADPCM */
-    uint32_t w17;   /* N=17  – FM/Rhythm addr */
+    uint32_t w0;    /* N=0   – ADPCM */
+    uint32_t w17;   /* N=17  – FM/Rhythm/SSG addr, SSG data */
     uint32_t w47;   /* N=47  – FM F-Num data */
     uint32_t w83;   /* N=83  – FM/Rhythm data */
     uint32_t w576;  /* N=576 – Rhythm 0x10 data */
@@ -117,7 +117,7 @@ int fm_device_init(fm_device_t *dev, fm_bus_t *bus,
  *
  * @param dev   Device handle.
  * @param addr  Register address (0x00–0xb6).
- * @param a1    Bank select: 0 = lower bank, 1 = upper bank (YM2608 only).
+ * @param a1    Bank select: 0 = lower bank, 1 = upper bank (YM2608 / YMF288 only).
  * @param data  Data byte to write.
  */
 void write_reg(const fm_device_t *dev, uint8_t addr, uint8_t a1, uint8_t data);
@@ -132,7 +132,7 @@ void write_reg(const fm_device_t *dev, uint8_t addr, uint8_t a1, uint8_t data);
  * pacing after each byte is via Status1 BRDY/EOS (P.53), not W2.
  *
  * @param dev   Device handle.
- * @param a1    Bank select: 0 = lower bank, 1 = upper bank (YM2608 only).
+ * @param a1    Bank select: 0 = lower bank, 1 = upper bank (YM2608 / YMF288 only).
  * @param data  Data byte to write.
  */
 void write_reg_data(const fm_device_t *dev, uint8_t a1, uint8_t data);
@@ -147,13 +147,13 @@ void write_reg_data(const fm_device_t *dev, uint8_t a1, uint8_t data);
 uint8_t read_status(const fm_device_t *dev, uint8_t a1);
 
 /**
- * @brief  Read a register (W1=0 addresses).
+ * @brief  Read a register.
  *
  * Valid addresses:
  *   A1=0, addr 0x00–0x0f  → SSG registers
  *   A1=1, addr 0x08       → ADPCM data
  *   A1=1, addr 0x0f       → PCM data
- *   A1=0, addr 0xff       → Device identification code (YM2608)
+ *   A1=0, addr 0xff       → Device identification code (YM2608 / YMF288)
  *
  * @param dev   Device handle.
  * @param addr  Register address.
@@ -169,7 +169,7 @@ uint8_t read_reg(const fm_device_t *dev, uint8_t addr, uint8_t a1);
  * prior read_reg() (or equivalent addr phase) for the target register.
  *
  * @param dev  Device handle.
- * @param a1   Bank select: 0 = lower bank, 1 = upper bank (YM2608 only).
+ * @param a1   Bank select: 0 = lower bank, 1 = upper bank (YM2608 / YMF288 only).
  * @return  Data byte read.
  */
 uint8_t read_reg_data(const fm_device_t *dev, uint8_t a1);

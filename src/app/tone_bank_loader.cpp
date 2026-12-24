@@ -21,12 +21,6 @@
 
 namespace {
 
-// ディレクトリを除いたファイル名
-const char* BaseName(const char* path) {
-    const char* slash = std::strrchr(path, '/');
-    return (slash != nullptr) ? slash + 1 : path;
-}
-
 struct FindContext {
     uint16_t target;  // tone フォルダの中の順番（1 から）
     uint16_t index = 0;
@@ -51,7 +45,7 @@ bool PrintVisitor(void* context, const char* path) {
     auto* ctx = static_cast<PrintContext*>(context);
     ++ctx->index;
     const unsigned position = kToneSetFirstFile + ctx->index - 1;
-    std::printf("%c%u: %s\n", position == ctx->current ? '*' : ' ', position, BaseName(path));
+    std::printf("%c%u: %s\n", position == ctx->current ? '*' : ' ', position, Platform::FileNameOf(path));
     return true;
 }
 
@@ -123,7 +117,7 @@ bool SelectToneSet(uint16_t position, void (*on_switch)(void*), void* context) {
         return false;
     }
     char message[32];
-    const char* name = BaseName(found.path);
+    const char* name = Platform::FileNameOf(found.path);
     const char* dot = std::strrchr(name, '.');
     std::snprintf(message, sizeof(message), "Tone: %.*s",
                   static_cast<int>(dot != nullptr ? dot - name : std::strlen(name)), name);

@@ -14,11 +14,6 @@
 MidiFactory::MidiFactory(std::array<OpnBase*, 4>& modules) : modules_(modules) {
     VoiceAllocator& allocator = VoiceAllocator::GetInstance();
 
-#if ENABLE_CSM != 0
-    static_assert(CSM_N_MAX >= 1 && CSM_N_MAX <= 16, "CSM_N_MAX must be in range 1..16.");
-    constexpr int kCsmReservedModules = (CSM_N_MAX - 1) / 4 + 1;
-#endif
-
     // VoiceAllocatorにFM音源モジュールのチャンネルを登録
     // 音楽用
     int voice_id = 0;
@@ -28,7 +23,7 @@ MidiFactory::MidiFactory(std::array<OpnBase*, 4>& modules) : modules_(modules) {
             for (int ch = 0; ch < module->fm_get_channels(); ++ch) {
 #if ENABLE_CSM != 0
                 if (ch == 2 && module->has_csm() &&
-                    csm_reserved_modules_ < kCsmReservedModules) {
+                    csm_reserved_modules_ < VoiceLimits::kCsmReservedModules) {
                     ++csm_reserved_modules_;
                     continue;
                 }

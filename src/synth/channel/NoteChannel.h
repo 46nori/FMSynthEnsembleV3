@@ -28,7 +28,7 @@ private:
 
     VoiceQueue activeQueue;  // NoteON状態のVoiceキュー
     VoiceQueue holdQueue;    // NoteOFF待ち状態のVoiceキュー
-    VoiceQueue freeQueue;    // 未使用状態のVoiceキュー
+    VoiceQueue freeQueue;    // 離鍵済みのVoiceキュー（余韻が残っていることがある）
     bool bCsmVoiceMode;      // true:CsmVoice, false:NoteType
 
     ChannelLfoState lfo_{};
@@ -146,7 +146,7 @@ public:
 
     /**
      * @brief CC#32 Bank select LSB
-     * @details 非 CSM バンクは GM 0:0 に正規化する。
+     * @details 受信したバンクをそのまま保持する。定義のないバンクの代わりは ToneBank が決める。
      *          MSB=`CSM_BANK_MSB`（`ENABLE_CSM` 時）は CSM Voice モードへ切替。
      *          program 部は維持。発音への反映は次回 Note On から。
      */
@@ -155,7 +155,7 @@ public:
     /**
      * @brief MIDI Program No.をセット
      * @param no MIDI Program No.
-     * @details program 部を常に更新する。非 CSM 時はバンク部を 0:0 に正規化。
+     * @details program 部だけを更新する。バンク部は変えない。
      *          Bank MSB bit 31-24, Bank LSB bit 23-16, Program bit 15-0
      */
     void SetProgram(uint8_t no) override;

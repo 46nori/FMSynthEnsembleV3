@@ -20,8 +20,8 @@ public:
      *
      * @param[in]  raw  MIDI バイト列の先頭ポインタ
      *                  - 非 null であること
-     *                  - raw[0] は 0x80\u30fc0xEF のステータスバイトであること
-     *                    (SysEx 0xF0 および System Common/Realtime 0xF1\u30fc0xFF は非対応)
+     *                  - raw[0] は 0x80〜0xEF のステータスバイトであること
+     *                    (SysEx 0xF0 および System Common/Realtime 0xF1〜0xFF は非対応)
      *                  - ランニングステータスは非対応。raw[0] は必ずステータスバイトであること
      * @param[in]  len  raw の有効バイト数 (メッセージ長以上であること)
      * @param[out] out  変換結果を格納する MidiEvent (成功時のみ更新される)
@@ -42,7 +42,7 @@ public:
      * @brief ステータスバイトがリアルタイムメッセージか判定する
      *
      * @param[in]  status  MIDI ステータスバイト
-     * @return 0xF8\u30fc0xFF (Timing Clock, Active Sensing, System Reset 等) なら true
+     * @return 0xF8〜0xFF (Timing Clock, Active Sensing, System Reset 等) なら true
      */
     static bool IsRealtimeStatus(uint8_t status);
 };

@@ -57,10 +57,6 @@ void DampOnModule(IRhythm* module, int rtm_inst) {
     }
 }
 
-void DampAllOnModule(IRhythm* module) {
-    DampOnModule(module, kAllRtmInst);
-}
-
 static constexpr int kRtmInstList[] = {
     RtmInst::BD,  RtmInst::SD,  RtmInst::TOP,
     RtmInst::HH,  RtmInst::TOM, RtmInst::RIM,
@@ -97,7 +93,7 @@ void SetInstLevelsOnModule(IRhythm* module, int rtm_inst, uint8_t il) {
     }
 }
 
-// 同一チップでの発音準備。毎回 DampAll すると連打時に誤音色になることがある。
+// 同一チップでの発音準備。毎回全楽器を damp すると連打時に誤音色になることがある。
 void PrepareRhythmHit(IRhythm* module, int rtm_inst, uint8_t il, int16_t prev_on_chip) {
     if (module == nullptr) {
         return;
@@ -407,11 +403,6 @@ int RhythmChannel::NoteOn(int key, int velocity) {
         return ssg_->NoteOn(key, ssg_tone, velocity, EffectiveVolume()) ? 1 : -1;
     }
 
-    int eff_vol = velocity;
-    if (eff_vol <= 0) {
-        eff_vol = 1;
-    }
-
     const int rtm_inst    = static_cast<int>(note);
     uint8_t   play_module = ResolvePlayModule(rtm_inst);
 
@@ -435,7 +426,7 @@ int RhythmChannel::NoteOn(int key, int velocity) {
                                   ? last_rtm_on_module[play_module]
                                   : static_cast<int16_t>(-1);
 
-    uint8_t il = RhythmLevelWithOffset(ILvolume[eff_vol], 31);
+    uint8_t il = RhythmLevelWithOffset(ILvolume[velocity], 31);
     if (il == 0) {
         il = 1;  // velocity>0 なら無音化しない（IL テーブル低域 + rmix 対策）
     }

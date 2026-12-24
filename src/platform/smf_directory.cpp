@@ -11,8 +11,14 @@
 
 #include "ff.h"
 #include "init.h"
+#include "sd_card_error.h"
 
 namespace Platform {
+
+const char* FileNameOf(const char* path) {
+    const char* slash = std::strrchr(path, '/');
+    return slash != nullptr ? slash + 1 : path;
+}
 
 namespace {
 
@@ -35,13 +41,6 @@ char   g_path_stack[kMaxDirectoryDepth + 1][kMaxPathLength];
 // ため、名前で明示的に除外する。
 bool IsAppleDoubleFile(const char* name) {
     return name[0] == '.' && name[1] == '_';
-}
-
-// SDカード抜去等でFatFsがハードウェアと通信できない状態を示すエラーコード。
-// hw_config.cにCard Detectピンの配線がなく能動検知ができないため、実際に
-// I/Oが失敗した時点でリアクティブに再マウントを試みる。
-bool IndicatesCardNotReady(FRESULT fr) {
-    return fr == FR_DISK_ERR || fr == FR_NOT_READY;
 }
 
 // 拡張子extで終わるか。ASCIIの大文字小文字は区別しない。extは小文字で渡す

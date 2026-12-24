@@ -7,19 +7,9 @@
 #include "smf_sd_byte_source.h"
 
 #include "init.h"
+#include "sd_card_error.h"
 
 namespace Platform {
-
-namespace {
-
-// SDカード抜去等でFatFsがハードウェアと通信できない状態を示すエラーコード。
-// hw_config.cにCard Detectピンの配線がなく能動検知ができないため、実際に
-// I/Oが失敗した時点でリアクティブに再マウントを試みる。
-bool IndicatesCardNotReady(FRESULT fr) {
-    return fr == FR_DISK_ERR || fr == FR_NOT_READY;
-}
-
-}  // namespace
 
 SmfSdByteSource::~SmfSdByteSource() {
     Close();

@@ -62,10 +62,6 @@ void MidiChannel::ResetAllController() {
     data_entry_addr_  = DataEntryAddr::None;
 }
 
-int MidiChannel::GetNumber() {
-    return channel;
-}
-
 void MidiChannel::SetOutputLR(uint8_t lr) {
     outputLR = lr;
 }

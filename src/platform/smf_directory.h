@@ -18,6 +18,9 @@ namespace Platform {
  */
 using SmfFileVisitor = bool (*)(void* context, const char* path);
 
+/** @brief パスからディレクトリを除いたファイル名を返す（pathの途中を指す） */
+const char* FileNameOf(const char* path);
+
 /**
  * @brief SDカードのルートから再帰的に .mid/.midi/.smf ファイルを走査する
  * @details `Ls`はvisitorで直接標準出力へ列挙し、`Play <index>`は目的のインデックスに

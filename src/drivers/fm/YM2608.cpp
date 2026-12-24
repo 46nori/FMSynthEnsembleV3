@@ -29,12 +29,5 @@ void YM2608::init() {
     // OPNA mode, Enable TB IRQ
     write_reg(dev, 0x29, 0, 0x82);
 
-    // Mute Rhythm volume
-    rhythm_feature_->rtm_set_total_level(0x00);                   // RTL(mute)
-    rhythm_feature_->rtm_set_inst_level(RtmInst::BD, 0x00);  // IL(mute)
-    rhythm_feature_->rtm_set_inst_level(RtmInst::SD, 0x00);
-    rhythm_feature_->rtm_set_inst_level(RtmInst::TOP, 0x00);
-    rhythm_feature_->rtm_set_inst_level(RtmInst::HH, 0x00);
-    rhythm_feature_->rtm_set_inst_level(RtmInst::TOM, 0x00);
-    rhythm_feature_->rtm_set_inst_level(RtmInst::RIM, 0x00);
+    rhythm_feature_->Reset();
 }

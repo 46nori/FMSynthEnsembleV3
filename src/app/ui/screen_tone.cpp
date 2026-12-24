@@ -103,8 +103,7 @@ bool CollectToneFile(void* /*context*/, const char* path) {
     if (g_count >= kMaxItems) {
         return false;
     }
-    const char* slash = std::strrchr(path, '/');
-    const char* name = (slash != nullptr) ? slash + 1 : path;
+    const char* name = Platform::FileNameOf(path);
     const char* dot = std::strrchr(name, '.');
     const int length = static_cast<int>(dot != nullptr ? dot - name : std::strlen(name));
     std::snprintf(g_labels[g_count], kLabelLen + 1, " %.*s", length, name);
