@@ -384,7 +384,7 @@ static MidiPanelController panelController(std::move(driver));
 | FM バス | Port 操作はロック下。`settle_us` はロック外 |
 | `gPanelChannelBitmap` | Panel タスクのみが書き込み |
 
-PortA/B（0x0e/0x0f）への書き込みには、`opn_piolib` が実機固有の制約として FM 相当のアドレスライト後待ち（W1=17）を常時適用する（[spec_opn.md](../hardware/spec_opn.md#41-io-portab-書き込みの待ち時間) 参照）。
+PortA/B（0x0e/0x0f）への書き込みには、`opn_piolib` が実機固有の制約として FM 相当のアドレスライト後待ち（W1=17）を常時適用する（[spec_opn.md](../hardware/spec_opn.md#41-ssg-レジスタの待ち時間) 参照）。
 
 ---
 

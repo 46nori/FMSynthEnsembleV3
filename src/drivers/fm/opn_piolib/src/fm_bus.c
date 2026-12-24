@@ -14,6 +14,7 @@
 /* pio_encode_jmp() omits sideset → side 0 (/WR=L,/RD=L). Use fm_bus_encode_jmp_side3. */
 #include "hardware/sync.h"
 #include "hardware/clocks.h"
+#include "hardware/timer.h"
 
 #include <assert.h>
 #include <stdint.h>
@@ -267,13 +268,17 @@ uint8_t fm_read_status_raw(fm_bus_t *bus, uint8_t chip_id,
 }
 
 uint8_t fm_read_reg_raw(fm_bus_t *bus, uint8_t addr, uint8_t chip_id,
-                        uint8_t a1, uint32_t tacc_count)
+                        uint8_t a1, uint32_t tacc_count, uint32_t w1_us)
 {
     fm_bus_begin_read(bus, fm_bus_offset_reg_entry);
     pio_sm_put_blocking(bus->pio, bus->sm,
                         fm_make_read_reg_word1(addr, chip_id, a1));
     /* Addr phase done (SM stalled on Word2 pull); then D input, then data phase. */
     fm_bus_wait_write_idle(bus);
+    if (w1_us > 0u) {
+        /* reg_entry has no W1 field; wait on the CPU until the chip latches the address */
+        busy_wait_us_32(w1_us);
+    }
     fm_bus_set_consecutive_pindirs_side3(bus->pio, bus->sm, FM_GPIO_D0, 8, false);
     pio_sm_put_blocking(bus->pio, bus->sm,
                         fm_make_read_reg_word2(chip_id, a1, tacc_count));
@@ -300,15 +305,22 @@ uint8_t fm_read_reg_data_raw(fm_bus_t *bus, uint8_t chip_id,
     return (uint8_t)(val & 0xFFu);
 }
 
+/* SSG (A1=0, 0x00-0x0f) の W1/W2。YM2608 / YM2203 のデータシートでは 0 だが、
+   全チップに FM と同じ 17 サイクルを当てる。
+   - YMF288 はアドレスライト後・データライト後とも 15 サイクル要る（YMF288 データシート 5-5-2）
+   - YM2608 も、待ち 0 で SSG を頻繁に書くと書き込みが失われることを実機で確認した
+     （データシートにない制約。YM2203 は未確認）
+   - I/O PortA/B (0x0e/0x0f) は YM2608 / YM2203 で W1=0 だと直前に書いた FM レジスタが
+     反映されない（実測での最小必要値は 3 サイクル）
+   YMF288 は device_type が YM2608 と同じで、チップごとに分けることもできない。 */
+static bool fm_addr_is_ssg(uint8_t addr, uint8_t a1)
+{
+    return a1 == 0u && addr <= 0x0fu;
+}
+
 static uint32_t get_w1_count(const fm_device_t *dev, uint8_t addr, uint8_t a1)
 {
-    /* I/O PortA/B (0x0e/0x0f) はデータシート上SSG扱い(W1=W2=0)だが、実機では
-       アドレスライト直後(W1=0)のデータライトが動作中のFM発音のピッチを乱す
-       （Undocumentedな仕様。FM相当のW1で解消、W2は0のままで問題ないことを
-       実機で確認済み。実測での最小必要値は3サイクルだが、FMレジスタと同じ
-       17サイクルを安全マージン込みで採用する）。FM相当のW1を常時適用する
-    */
-    if (a1 == 0u && (addr == 0x0eu || addr == 0x0fu)) {
+    if (fm_addr_is_ssg(addr, a1)) {
         return dev->wait_table.w17;
     }
     if (addr <= 0x0fu) {
@@ -328,9 +340,9 @@ static uint32_t get_w1_count(const fm_device_t *dev, uint8_t addr, uint8_t a1)
 
 static uint32_t get_w2_count(const fm_device_t *dev, uint8_t addr, uint8_t a1)
 {
-    /* I/O PortA/B (0x0e/0x0f) の W2 は 0 のままで問題ないことを実機で確認済み
-       （W1 の例外については get_w1_count を参照）
-    */
+    if (fm_addr_is_ssg(addr, a1)) {
+        return dev->wait_table.w17;  /* fm_addr_is_ssg を参照 */
+    }
     if (addr <= 0x0fu) {
         return dev->wait_table.w0;
     }
@@ -416,9 +428,13 @@ uint8_t read_reg(const fm_device_t *dev, uint8_t addr, uint8_t a1)
 
     uint32_t ns_min = (a1 == 0u) ? 400u : 380u;
     uint32_t tacc   = fm_tacc_count(ns_min, dev->bus->pio_hz);
+    /* SSG は書き込みと同じくアドレスのラッチを 17 サイクル待つ（fm_addr_is_ssg を参照） */
+    uint32_t w1_us = fm_addr_is_ssg(addr, a1)
+                         ? (17u * 1000000u + dev->master_clock_hz - 1u) / dev->master_clock_hz
+                         : 0u;
 
     uint32_t irq_state = fm_bus_lock(dev->bus);
-    uint8_t val = fm_read_reg_raw(dev->bus, addr, dev->chip_id, a1, tacc);
+    uint8_t val = fm_read_reg_raw(dev->bus, addr, dev->chip_id, a1, tacc, w1_us);
     fm_bus_unlock(dev->bus, irq_state);
 
     return val;

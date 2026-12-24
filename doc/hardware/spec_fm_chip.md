@@ -8,11 +8,13 @@ Dock に接続する YM2608 / YM2203 / YMF288 モジュールの機能差と、�
 |---|:---:|:---:|:---:|
 | FM ボイス | **3** | **6** | **6** |
 | リズム（MIDI ch10） | — | ◯ | ◯ |
+| SSG パーカッション（MIDI ch10） | ◯ | ◯ | ◯ |
 | CSM 音声合成 | ◯ | ◯ | — |
 | I/O ポート（MIDI パネル接続用） | ◯ | ◯ | — |
 
 - FM はいずれも 4 オペレータ / 1 チャンネル
 - リズムはチップ内蔵 6 種（BD/SD/TOM/TOP/HH/RIM）。詳細は [design_rhythm.md](../synth/design_rhythm.md)
+- SSG パーカッションは 6 種で鳴らせない打楽器を SSG（1 台 3 ch）で鳴らす。YMF288 の SSG は FM 出力にミックスされる。詳細は [design_ssg_percussion.md](../synth/design_ssg_percussion.md)
 - CSM は CH3 を使う。詳細は [design_csm_frame.md](../synth/design_csm_frame.md)
 - MIDI パネルは PortA/B を使用。詳細は [design_midi_panel.md](../midi_panel/design_midi_panel.md) / [spec_midi_panel.md](../midi_panel/spec_midi_panel.md)
 
@@ -29,7 +31,8 @@ Dock に接続する YM2608 / YM2203 / YMF288 モジュールの機能差と、�
 | 使いたい機能 | 必要な FM 音源 LSI | 無いときの動き |
 |---|---|---|
 | MIDI パネル | **YM2608 または YM2203** | パネル無効、MIDI 全チャンネル ON |
-| リズム（MIDI ch10） | **YM2608 または YMF288** が 1 台以上 | ch10 発音しない |
+| リズム（MIDI ch10） | **YM2608 または YMF288** が 1 台以上 | ch10 のリズム音源のノートは発音しない |
+| SSG パーカッション（MIDI ch10） | どれでも 1 台以上 | — |
 | CSM 音声合成 | **YM2608 または YM2203** が 1 台以上 | 通常 FM のみ |
 | FM 最大 24 音 | **YM2608 または YMF288** を中心に構成 | YM2203 のみなら最大 12 音 |
 

@@ -7,6 +7,7 @@
 #include "OpnBase.h"
 
 #include <algorithm>
+#include <cmath>
 
 // In opn_piolib C API calls, `::` is used to distinguish them from OpnBase members.
 
@@ -277,11 +278,53 @@ void OpnBase::fm_set_fnumber_ch3(uint8_t op, uint8_t fnum2, uint8_t fnum1) {
 /////////////////////////////////////////////////////////
 void OpnBase::ssg_set_pitch(uint8_t ch, uint8_t p, uint8_t oct) {
     if (p <= MAXNUM_SSG_PITCH && oct <= MAXNUM_OCT) {
-        uint8_t adrs  = (ch % 3) * 2;
-        uint16_t data = ssg_pitch_table[p] >> oct;
-        ::write_reg(dev, adrs + 0x00, 0, data & 0xff);
-        ::write_reg(dev, adrs + 0x01, 0, data >> 8);
+        // トーン周波数は 3 チップとも φM / (64 × TP)（YM2203 / YM2608 はプリスケーラ 1/6 時）。
+        // 表は SSG_PITCH_TABLE_MASTER_CLOCK_HZ での値なので、実際の φM との比で TP を補正して丸める
+        const uint64_t den = static_cast<uint64_t>(SSG_PITCH_TABLE_MASTER_CLOCK_HZ) << oct;
+        const uint64_t tp  = (static_cast<uint64_t>(ssg_pitch_table[p]) * dev->master_clock_hz + den / 2) / den;
+        if (tp > 0x0fff) {
+            return;  // TP は 12bit。φM 8MHz の oct 0 の大半は収まらないので書かない
+        }
+        uint8_t adrs = (ch % 3) * 2;
+        ::write_reg(dev, adrs + 0x00, 0, tp & 0xff);
+        ::write_reg(dev, adrs + 0x01, 0, tp >> 8);
     }
+}
+
+uint16_t OpnBase::ssg_tone_period(float hz) const {
+    const long tp = std::lround(static_cast<float>(ssg_clock_hz()) / (16.0f * hz));
+    if (tp < ssg_min_tone_period_) {
+        return ssg_min_tone_period_;
+    }
+    return tp > 0x0fff ? 0x0fff : static_cast<uint16_t>(tp);
+}
+
+uint8_t OpnBase::ssg_noise_period(uint32_t hz) const {
+    const long np = std::lround(static_cast<float>(ssg_clock_hz()) / (16.0f * static_cast<float>(hz)));
+    if (np < 1) {
+        return 1;
+    }
+    return np > 0x1f ? 0x1f : static_cast<uint8_t>(np);
+}
+
+void OpnBase::ssg_set_tone_period(uint8_t ch, uint16_t tp) {
+    uint8_t adrs = (ch % 3) * 2;
+    ::write_reg(dev, adrs + 0x00, 0, tp & 0xff);
+    ::write_reg(dev, adrs + 0x01, 0, (tp >> 8) & 0x0f);
+}
+
+void OpnBase::ssg_set_mixer(uint8_t ch, bool tone_on, bool noise_on) {
+    const uint8_t tone_mask  = static_cast<uint8_t>(0x01u << (ch % 3));
+    const uint8_t noise_mask = static_cast<uint8_t>(0x08u << (ch % 3));
+    uint8_t data = ::read_reg(dev, 0x07, 0);
+    data |= static_cast<uint8_t>(tone_mask | noise_mask);  // 0 で出力するので、いったん両方止める
+    if (tone_on) {
+        data &= static_cast<uint8_t>(~tone_mask);
+    }
+    if (noise_on) {
+        data &= static_cast<uint8_t>(~noise_mask);
+    }
+    ::write_reg(dev, 0x07, 0, data);
 }
 
 void OpnBase::ssg_set_volume(uint8_t ch, uint8_t vol) {

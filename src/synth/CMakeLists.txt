@@ -5,6 +5,8 @@ add_library(synth STATIC
     channel/MidiChannel.cpp
     channel/NoteChannel.cpp
     channel/RhythmChannel.cpp
+    channel/SsgPercussion.cpp
+    channel/SsgPercussionTones.cpp
     voice/Voice.cpp
     voice/VoiceAllocator.cpp
     voice/NoteVoice.cpp

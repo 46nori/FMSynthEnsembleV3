@@ -127,14 +127,17 @@ flowchart TD
     A["gPanelChannelBitmap 変化検出 → SetChannelEnable"] --> B["gMidiQueue を到着順にドレイン<br>（MIDI_EVENT_BATCH_MAX 件）"]
     B --> C["gPendingReset 確認 → Reset<br>なければ gMidiControlQueue を 1 件処理"]
     C --> D["ServiceVibratoIfDue<br>（VIBRATO_PERIOD_MS 周期で TickVibrato）"]
-    D --> E{"gMidiQueue に残イベント?"}
+    D --> D2["ServicePercussionIfDue<br>（SSG_PERCUSSION_TICK_MS 周期で TickPercussion、発音中のみ）"]
+    D2 --> E{"gMidiQueue に残イベント?"}
     E -- あり --> A
-    E -- なし --> F["gMidiQueue を最大 1 ms<br>（または次の vibrato まで）待機"]
+    E -- なし --> F["gMidiQueue を次の vibrato まで待機<br>（SSG パーカッションの発音中は次のティックまで）"]
     F --> G{"イベント受信?"}
     G -- あり --> H["受信 1 件 + 残りを<br>バッチ上限までドレイン"]
     H --> A
     G -- なし --> A
 ```
+
+ドレインで ch 10 のイベントを実行するときは、その前後で `TickPercussion` を呼んで SSG パーカッションのエンベロープを今の時刻まで進める（[design_ssg_percussion.md](../synth/design_ssg_percussion.md#5-エンベロープとティック)）。
 
 タスク起動直後（ループ前）には `gPanelChannelBitmap` を読み取り、`SetChannelEnable()` で初期状態を反映する。
 

@@ -42,6 +42,22 @@ constexpr uint32_t kCh10LedHoldUs =
 uint16_t engine_note_on_bits = 0;
 uint32_t ch10_led_hold_until_us = 0;
 
+// SSG パーカッション: 発音中だけ SSG_PERCUSSION_TICK_MS ごとにエンベロープを進める
+bool     percussion_active  = false;
+uint32_t next_percussion_us = 0;
+
+uint32_t PercussionPeriodUs() {
+    return static_cast<uint32_t>(SSG_PERCUSSION_TICK_MS) * 1000u;
+}
+
+/** @brief ch 10 のエンベロープを今の時刻まで進め、次のティックの時刻を決める */
+void TickPercussionNow(MidiEngineTaskContext* ctx) {
+    const uint32_t now_us = static_cast<uint32_t>(time_us_64());
+    percussion_active =
+        (*ctx->channels)[RhythmChannel::MIDI_RHYTHM_CHANNEL]->TickPercussion(now_us);
+    next_percussion_us = now_us + PercussionPeriodUs();
+}
+
 bool Ch10LedHoldActive(uint32_t now_us) {
     if (ch10_led_hold_until_us == 0) {
         return false;
@@ -104,7 +120,15 @@ void ExecMidiEvent(MidiEngineTaskContext* ctx, const MidiEvent& evt, uint32_t no
     const bool ch_enabled =
         (ctx->processor->GetChannelEnableBits() & ch_mask) != 0;
 
+    const bool rhythm_event = (evt.channel == RhythmChannel::MIDI_RHYTHM_CHANNEL);
+    if (rhythm_event) {
+        // 発音の時刻を今にそろえるため、先にエンベロープを進める
+        TickPercussionNow(ctx);
+    }
     engine_note_on_bits = ctx->processor->Exec(evt);
+    if (rhythm_event) {
+        TickPercussionNow(ctx);
+    }
 
     if (ch_enabled) {
         OnRhythmPanelLedEvent(evt, now_us);
@@ -146,6 +170,16 @@ void ServiceVibratoIfDue(MidiEngineTaskContext* ctx, uint32_t& next_vibrato_us) 
     } else {
         next_vibrato_us += period;
     }
+}
+
+void ServicePercussionIfDue(MidiEngineTaskContext* ctx) {
+    if (!percussion_active) {
+        return;
+    }
+    if (!TimeReached(next_percussion_us, static_cast<uint32_t>(time_us_64()))) {
+        return;
+    }
+    TickPercussionNow(ctx);
 }
 
 size_t DrainMidiQueue(MidiEngineTaskContext* ctx, size_t max_batch, uint32_t now_us) {
@@ -320,6 +354,7 @@ void MidiEngineTask(void* param) {
         (void)DrainMidiQueue(ctx, MIDI_EVENT_BATCH_MAX, now_us);
         HandleControlAndReset(ctx);
         ServiceVibratoIfDue(ctx, next_vibrato_us);
+        ServicePercussionIfDue(ctx);
 
         if (HasPendingMidiWork()) {
             ApplyPanelNoteOnBitmap(now_us);
@@ -335,6 +370,16 @@ void MidiEngineTask(void* param) {
             }
             if (wait_ms > static_cast<uint32_t>(VIBRATO_PERIOD_MS)) {
                 wait_ms = static_cast<uint32_t>(VIBRATO_PERIOD_MS);
+            }
+        }
+        if (percussion_active) {
+            // SSG パーカッションの発音中は、次のティックまでしか待たない
+            uint32_t perc_ms = 1u;
+            if (!TimeReached(next_percussion_us, wait_now_us)) {
+                perc_ms = (next_percussion_us - wait_now_us + 999u) / 1000u;
+            }
+            if (perc_ms < wait_ms) {
+                wait_ms = perc_ms < 1u ? 1u : perc_ms;
             }
         }
 

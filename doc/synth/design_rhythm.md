@@ -5,6 +5,7 @@
 **方針**
 
 - ハードウェアは **6 種リズム**（YM2608 / YMF288 共通）のみ。GM の 40 種超のノートは **ソフトウェアのパーカッションマップ** で折り畳む。
+- 6 種で表せない打楽器（Hand Clap、Cowbell、Conga など）は **SSG** で補う（[design_ssg_percussion.md](design_ssg_percussion.md)）。
 - 複数リズムモジュールがある場合、**打楽器種別（BD/SD/…）ごとに 1 チップへバインド**する。
 - **GM 準拠**で個別 Note Off / velocity=0 は音響に効かせない。チョークは **排他グループの Note On 切替** と **AllNoteOff** のみ。
 
@@ -33,7 +34,7 @@
 |------|------|
 | 実装クラス | `RhythmChannel`（`src/synth/channel/RhythmChannel.cpp`） |
 | MIDI | **ch 10**（1-based）。内部 index **9**（`RhythmChannel::MIDI_RHYTHM_CHANNEL`） |
-| 音源 | **IRhythm フィーチャを持つ YM2608 / YMF288**（`rhythm() != nullptr`） |
+| 音源 | **IRhythm フィーチャを持つ YM2608 / YMF288**（`rhythm() != nullptr`）。SSG 音色のノートは全モジュールの SSG（`SsgPercussion`、[design_ssg_percussion.md](design_ssg_percussion.md)） |
 | Voice | 使用しない（`Reclaim` は常に `nullptr`） |
 | ピッチ系 | PB / CC#1 / NRPN 等は **音響無効**（`MidiChannel` 基底で保持するのみ） |
 | パン | `SetOutputLR(LR)` で **両チャンネル固定**。CC#10 はリズム IL に未反映 |
@@ -153,55 +154,71 @@ RhythmChannel ──► modules[]  … rhythm() フィーチャを持つ OpnBase
 ## 5. パーカッションマップ
 
 - ソース: `RhythmChannel.cpp` の `percussion_map[54]`（MIDI **#35–#88**、GM1 + GM2 先頭）。
+- 値はリズム音源の `RtmInst`、SSG 音色（`S01`〜`S16`）、`NONE` のいずれか。SSG 音色は [design_ssg_percussion.md](design_ssg_percussion.md) で鳴らす。
+- `ENABLE_SSG_PERCUSSION == 0` のときは、SSG 音色のノートに「SSG 無効時」の列の値を使う。
 - `#35` 未満・マップ外・`NONE` は **無音**（`NoteOn` 戻り値 -1。シーケンサにはエラーにしない）。
 
 ### 5.1 設計原則
 
-1. リズム音源の **6 種だけ**で表現できる打楽器を優先する。
-2. 代替が破綻しやすい小物・効果音は **`NONE`**（無理に HH/TOM で鳴らさない）。
-3. 複数 MIDI ノートが **同一 `RtmInst`** に寄るのは意図的（例: #35/#36→BD、#49–#59 のシンバル→TOP）。
+1. リズム音源の **6 種**で表現できる打楽器はリズム音源で鳴らす。
+2. 6 種で表せない打楽器は SSG 音色で鳴らす。SSG 音色にも合うものがない小物・効果音は **`NONE`**（無理に HH/TOM で鳴らさない）。
+3. 複数 MIDI ノートが **同一 `RtmInst`** や同じ SSG 音色に寄るのは意図的（例: #35/#36→BD、#49–#59 のシンバル→TOP、#69/#70→S11）。
+4. リズム音源は ROM のサンプルなので、ピッチや減衰の長さはノートごとに変えられない（例: #41 と #43 はどちらも同じ TOM）。
 
 ### 5.2 マップ一覧
 
-| MIDI | 名前（GM） | RtmInst |
-|------|------------|---------|
-| 35 | Acoustic Bass Drum | BD |
-| 36 | Bass Drum 1 | BD |
-| 37 | Side Stick | RIM |
-| 38 | Acoustic Snare | SD |
-| 39 | Hand Clap | SD |
-| 40 | Electric Snare | SD |
-| 41 | Low Floor Tom | TOM |
-| 42 | Closed Hi-Hat | HH |
-| 43 | High Floor Tom | TOM |
-| 44 | Pedal Hi-Hat | HH |
-| 45 | Low Tom | TOM |
-| 46 | Open Hi-Hat | HH |
-| 47 | Low-Mid Tom | TOM |
-| 48 | High Mid Tom | TOM |
-| 49 | Crash Cymbal 1 | TOP |
-| 50 | High Tom | TOM |
-| 51 | Ride Cymbal 1 | TOP |
-| 52 | Chinese Cymbal | TOP |
-| 53 | Ride Bell | TOP |
-| 54 | Tambourine | HH |
-| 55 | Splash Cymbal | TOP |
-| 56 | Cowbell | **NONE** |
-| 57 | Crash Cymbal 2 | TOP |
-| 58 | Vibra Slap | **NONE** |
-| 59 | Ride Cymbal 2 | TOP |
-| 60–61 | Bongo Hi/Lo | TOM |
-| 62 | Mute Hi Conga | RIM |
-| 63–64 | Conga | TOM |
-| 65 | High Timbale | RIM |
-| 66 | Low Timbale | TOM |
-| 67–70 | Agogo / Cabasa / Maracas | **NONE** |
-| 71–79 | Whistle / Guiro / Wood / Cuica | **NONE** |
-| 80 | Mute Triangle | HH |
-| 81 | Open Triangle | HH |
-| 82 | Shaker (GM2) | HH |
-| 83–87 | GM2 効果音 | **NONE** |
-| 88 | (未定義) | **NONE** |
+| MIDI | 名前（GM） | 音源 | 割り当て | SSG 無効時 | 排他グループ |
+|------|------------|------|----------|------------|--------------|
+| 35 | Acoustic Bass Drum | リズム | BD | ← |  |
+| 36 | Bass Drum 1 | リズム | BD | ← |  |
+| 37 | Side Stick | リズム | RIM | ← |  |
+| 38 | Acoustic Snare | リズム | SD | ← |  |
+| 39 | Hand Clap | SSG | **S01** Hand Clap | SD |  |
+| 40 | Electric Snare | リズム | SD | ← |  |
+| 41 | Low Floor Tom | リズム | TOM | ← |  |
+| 42 | Closed Hi-Hat | リズム | HH | ← | 1 |
+| 43 | High Floor Tom | リズム | TOM | ← |  |
+| 44 | Pedal Hi-Hat | リズム | HH | ← | 1 |
+| 45 | Low Tom | リズム | TOM | ← |  |
+| 46 | Open Hi-Hat | リズム | HH | ← | 1 |
+| 47 | Low-Mid Tom | リズム | TOM | ← |  |
+| 48 | High Mid Tom | リズム | TOM | ← |  |
+| 49 | Crash Cymbal 1 | リズム | TOP | ← |  |
+| 50 | High Tom | リズム | TOM | ← |  |
+| 51 | Ride Cymbal 1 | リズム | TOP | ← |  |
+| 52 | Chinese Cymbal | リズム | TOP | ← |  |
+| 53 | Ride Bell | リズム | TOP | ← |  |
+| 54 | Tambourine | SSG | **S10** Tambourine | HH |  |
+| 55 | Splash Cymbal | リズム | TOP | ← |  |
+| 56 | Cowbell | SSG | **S02** Cowbell | NONE |  |
+| 57 | Crash Cymbal 2 | リズム | TOP | ← |  |
+| 58 | Vibra Slap | なし | NONE | ← |  |
+| 59 | Ride Cymbal 2 | リズム | TOP | ← |  |
+| 60 | Hi Bongo | SSG | **S08** Hi Bongo | TOM |  |
+| 61 | Low Bongo | SSG | **S09** Low Bongo | TOM |  |
+| 62 | Mute Hi Conga | SSG | **S05** Mute Hi Conga | RIM |  |
+| 63 | Open Hi Conga | SSG | **S06** Open Hi Conga | TOM |  |
+| 64 | Low Conga | SSG | **S07** Low Conga | TOM |  |
+| 65 | High Timbale | SSG | **S08** Hi Bongo | RIM |  |
+| 66 | Low Timbale | SSG | **S09** Low Bongo | TOM |  |
+| 67 | High Agogo | SSG | **S13** High Agogo | NONE |  |
+| 68 | Low Agogo | SSG | **S14** Low Agogo | NONE |  |
+| 69 | Cabasa | SSG | **S11** Maracas / Shaker | NONE |  |
+| 70 | Maracas | SSG | **S11** Maracas / Shaker | NONE |  |
+| 71–72 | Short / Long Whistle | なし | NONE | ← | 2 |
+| 73 | Short Guiro | SSG | **S15** Short Guiro | NONE | 3 |
+| 74 | Long Guiro | SSG | **S16** Long Guiro | NONE | 3 |
+| 75 | Claves | SSG | **S12** Claves | NONE |  |
+| 76 | Hi Wood Block | SSG | **S03** Hi Wood Block | NONE |  |
+| 77 | Low Wood Block | SSG | **S04** Low Wood Block | NONE |  |
+| 78–79 | Mute / Open Cuica | なし | NONE | ← | 4 |
+| 80 | Mute Triangle | リズム | HH | ← | 5 |
+| 81 | Open Triangle | リズム | HH | ← | 5 |
+| 82 | Shaker (GM2) | リズム | HH | ← |  |
+| 83–87 | GM2 効果音 | なし | NONE | ← |  |
+| 88 | (未定義) | なし | NONE | ← |  |
+
+「音源」は現在の設定（`ENABLE_SSG_PERCUSSION == 1`）で鳴らす音源で、リズムはリズム音源、なしは鳴らさないことを示す。「←」は SSG の有無で変わらないことを示す。排他グループの意味は [6.1 グループ定義](#61-グループ定義) で、空欄は排他なし。グループ 2 と 4 は、どちらのノートも鳴らさないので働かない。
 
 ---
 
@@ -247,8 +264,8 @@ GM ドラムセットでは、**物理的に 1 つの奏法しか持てない**�
 |-------------|-------------|-------------|------|
 | **1** | 42, 44, 46 | Closed / Pedal / Open Hi-Hat | いずれも **HH**。切替時に前ノートの HH を **全チップ damp** |
 | **2** | 71, 72 | Short / Long Whistle | マップ上 **NONE** → 排他コードはあるが **発音しない** |
-| **3** | 73, 74 | Short / Long Guiro | 同上 |
-| **4** | 78, 79 | Mute / Open Cuica | 同上 |
+| **3** | 73, 74 | Short / Long Guiro | S15 / S16。切替時に前ノートの SSG の発音を止める。`ENABLE_SSG_PERCUSSION == 0` では NONE のため発音しない |
+| **4** | 78, 79 | Mute / Open Cuica | マップ上 **NONE** → 排他コードはあるが **発音しない** |
 | **5** | 80, 81 | Mute / Open Triangle | いずれも **HH** |
 
 `exclusive_map` の配列（コメント抜粋）:
@@ -281,13 +298,14 @@ flowchart TD
 - **チョーク条件**: 同一グループで **別 key** の Note On（`last_note != -1 && last_note != key`）。
 - **同じ key の再トリガ**: 全チップ damp は **しない**（通常の `PrepareRhythmHit` のみ）。
 - damp 対象楽器は **前の MIDI ノート**の `percussion_map[last_note - 35]`（ノート番号ではなく **RtmInst**）。
+- 前のノートが SSG 音色なら、damp の代わりにそのノートの SSG の発音を止める。新しいノートが SSG 音色なら、`ResolvePlayModule` 以降の代わりに `SsgPercussion::NoteOn` へ渡す（[design_ssg_percussion.md](design_ssg_percussion.md#8-note-off排他リセット)）。
 
 ### 6.3 実装していない排他
 
 | 例 | 理由 |
 |----|------|
 | Crash / Ride / Splash（49, 51, 55, 57…） | すべて **TOP** だが `exclusive_map` は 0。GM シンバル排他は未実装 |
-| #54 Tambourine → HH | グループ 1 に含めていない（42/44/46 のみ） |
+| #54 Tambourine | グループ 1 に含めていない（42/44/46 のみ）。SSG 有効時は S10 で鳴らし、HH を使わない |
 | Note Off によるチョーク | GM 準拠で **意図的に無効**（[8 章](#8-note-off--allnoteoffgm)） |
 
 ---
@@ -331,7 +349,7 @@ flowchart TD
 | Note Off | **無効**（減衰任せ） | `NoteOff` は no-op（戻り 0） |
 | Note On velocity=0 | 同上 | damp しない（音響無視）。**パネル LED も vel=0 では消灯しない**（[10 章](#10-未実装既知の限界)） |
 | 排他グループの別ノート On | **チョーク** | [6 章](#6-排他ノートマップ) |
-| CC#120 / CC#123 | **全リズム damp** | `AllNoteOff()` |
+| CC#120 / CC#123 | **全リズム damp**、SSG 音色の発音をすべて止める | `AllNoteOff()` |
 
 シンバル（TOP）も **Note Off では切れない**。GM ドラムモジュールと同様、減衰完了まで鳴り続ける。
 
@@ -356,7 +374,7 @@ flowchart TD
 | 項目 | 状態 |
 |------|------|
 | シンバル系の相互排他（TOP 同士） | 未実装 |
-| 排他グループ 2–4（71–79） | マップが NONE のため実質無効 |
+| 排他グループ 2、4（71–72、78–79） | マップが NONE のため実質無効。グループ 3（73–74）は SSG 有効時のみ効く |
 | リズムの L/R パン（CC#10） | 未実装 |
 | `ReclaimAll()` | キュー相当なし。現状 **空実装** |
 | パネル LED（CH10） | **音源状態ではない**。`MidiEngineTask` が vel>0 ヒットを短時間（2× LED スキャンフレーム）だけ `gLastNoteOnBitmap` bit9 に反映（**パネル CH10 ON かつ MidiProcessor で有効なときのみ**）。`gLastNoteOnBitmap` は `gPanelChannelBitmap` でマスク。CH10 OFF 遷移でホールド消灯。vel=0・個別 Note Off は無視。CC#120/#123・Reset で消灯 |

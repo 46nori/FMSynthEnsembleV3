@@ -25,11 +25,13 @@
 |---|---|
 | [design_voice_allocation.md](synth/design_voice_allocation.md) | 動的ボイスアロケーション |
 | [design_rhythm.md](synth/design_rhythm.md) | MIDI CH10 とリズム音源 |
+| [design_ssg_percussion.md](synth/design_ssg_percussion.md) | リズム音源で鳴らせない打楽器を SSG で鳴らす（音色、エンベロープ、ch の割り当て） |
 | [design_csm_frame.md](synth/design_csm_frame.md) | CSM 音声合成のフレームタスク、IRQ、IPC、再生データ |
 | [design_csm_user_bank.md](synth/design_csm_user_bank.md) | CSM ユーザーバンク（アドレスの割り当て、データ領域、ピッチモード） |
 | [spec_csm_sysex.md](synth/spec_csm_sysex.md) | CSM データを登録・消去する独自 SysEx のメッセージ仕様 |
 | [design_tone_bank.md](synth/design_tone_bank.md) | SD カードと SysEx から読み込む FM 音色バンク |
 | [spec_tone_sysex.md](synth/spec_tone_sysex.md) | WOPN を送って音色セットを読み込む独自 SysEx のメッセージ仕様 |
+| [spec_tone_rom_sets.md](synth/spec_tone_rom_sets.md) | ROM の FM 音色セット（GM、XG）のバンクと Program ごとの音色の一覧。生成ツールが書き出す |
 | [design_lfo.md](synth/design_lfo.md) | ソフトウェア LFO（チャンネル共有、位相とレートの生成） |
 | [design_pitch_effect.md](synth/design_pitch_effect.md) | Pitch Bend、coarse tune、ビブラート深さ/遅延とピッチ合成 |
 | [design_tremolo.md](synth/design_tremolo.md) | トレモロ（CC#92）と FM TL への振幅合成 |

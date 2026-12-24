@@ -214,6 +214,15 @@ public:
     }
 
     /**
+     * @brief ソフトウェアで作る打楽器のエンベロープを now_us まで進める（RhythmChannel のみ実装）
+     * @return 発音が残っていれば true
+     */
+    virtual bool TickPercussion(uint32_t now_us) {
+        (void)now_us;
+        return false;
+    }
+
+    /**
      * @brief 現在のビブラート位相からピッチを再計算し、発音中・保持中の Voice に再適用する
      * @details 既定は非対応(no-op)。ピッチ制御を持つ派生（NoteChannel）でoverrideする。
      */

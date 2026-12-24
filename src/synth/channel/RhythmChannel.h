@@ -6,6 +6,7 @@
 //
 #pragma once
 #include <array>
+#include <memory>
 #include <vector>
 #include "MidiChannel.h"
 #include "IVoiceReclaimable.h"
@@ -13,6 +14,7 @@
 #include "config.h"
 
 class OpnBase;
+class SsgPercussion;
 
 /** @brief リズム RTL/IL 追加減衰 (step)。`rmix` / LCD の Settings > RhythmVol で変更、初期値は RHYTHM_LEVEL_OFFSET */
 extern volatile int8_t g_rhythm_level_offset;
@@ -35,6 +37,8 @@ private:
     // 打楽器種別ごとに初回割当した modules[] の添字（接続台数に応じて動的、固定マップなし）
     std::array<int8_t, kRtmInstSlots> inst_module_ = {-1, -1, -1, -1, -1, -1};
     uint8_t next_assign_module_ = 0;
+    // SSG 音色のノートを鳴らす（ENABLE_SSG_PERCUSSION が 0 なら nullptr）。design_ssg_percussion.md 参照
+    std::unique_ptr<SsgPercussion> ssg_;
 
 public:
     static constexpr int MIDI_RHYTHM_CHANNEL = 9;  // MIDI CH=10
@@ -108,8 +112,15 @@ public:
 
     /**
      * @brief 現在の volume / expression と g_rhythm_level_offset を RTL に再適用する
+     * @details SSG 音色のピークにも volume / expression を反映する
      */
     void RefreshRhythmLevels();
+
+    /**
+     * @brief SSG 音色のエンベロープを now_us まで進める
+     * @return SSG 音色の発音が残っていれば true
+     */
+    bool TickPercussion(uint32_t now_us) override;
 
     // Debug
     void dump() override;
@@ -126,4 +137,10 @@ private:
 
     /** @brief 打楽器種別に対応するモジュール添字を返す（未割当なら次の空きを割当） */
     uint8_t ResolvePlayModule(int rtm_inst);
+
+    /** @brief ノート key（35-88）の SSG 音色。SSG で鳴らさないノートなら SSG_NONE */
+    int SsgToneOf(int key) const;
+
+    /** @brief 排他グループの前のノートを止める（リズム音源は全モジュールで damp、SSG は発音を止める） */
+    void ChokeExclusive(int last_note);
 };

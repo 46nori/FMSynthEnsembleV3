@@ -485,6 +485,7 @@ flowchart LR
 |---|:---:|---|---|
 | `ENABLE_CSM` | 1 | CSM Voice を生成する（[design_csm_frame.md](../synth/design_csm_frame.md)） | `app`、`synth` |
 | `ENABLE_CSM_START_PREEMPT` | 1 | CSM の NoteOn で、現在の発音と未処理の `FrameTick` を捨てて新しい発音を優先する | `app` |
+| `ENABLE_SSG_PERCUSSION` | 1 | MIDI ch 10 で、リズム音源で鳴らせない打楽器を SSG で鳴らす（[design_ssg_percussion.md](../synth/design_ssg_percussion.md)） | `app`、`synth` |
 | `ENABLE_COARSE_TUNE` | 1 | RPN 0,0,2（Coarse Tune）を音程に反映する | `synth` |
 | `ENABLE_DEBUG_PRINT` | 1 | `DPRINTF` によるログ出力と、MIDI キュー満杯時のログ | `app`、`synth` |
 | `ENABLE_MIDI_TIMING_STATS` | 0 | MIDI キュー滞留・イベント実行時間の詳細計測。診断ビルド用（[design_midi_pipeline.md](design_midi_pipeline.md#8-エラー処理と監視)） | `app` |

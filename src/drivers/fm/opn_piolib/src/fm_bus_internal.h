@@ -173,9 +173,10 @@ void fm_write_reg_raw(fm_bus_t *bus, uint32_t addr_word, uint32_t data_word);
 uint8_t fm_read_status_raw(fm_bus_t *bus, uint8_t chip_id,
                            uint8_t a1, uint32_t tacc_count);
 
-/** Register read (addr write + data read). Caller must hold the bus spinlock. */
+/** Register read (addr write + data read). Caller must hold the bus spinlock.
+ *  w1_us: wait after the addr cycle before the data cycle (0 = none). */
 uint8_t fm_read_reg_raw(fm_bus_t *bus, uint8_t addr, uint8_t chip_id,
-                        uint8_t a1, uint32_t tacc_count);
+                        uint8_t a1, uint32_t tacc_count, uint32_t w1_us);
 
 /** Pattern-2 data-phase register read (reg addr latched). Caller must hold the bus spinlock. */
 uint8_t fm_read_reg_data_raw(fm_bus_t *bus, uint8_t chip_id,

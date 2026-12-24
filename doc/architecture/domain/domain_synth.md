@@ -38,6 +38,7 @@ classDiagram
         +RPN_MSB/LSB(val) / NRPN_MSB/LSB(val) / DataEntry_MSB(val)
         +Hold1(val) / ResetAllController() / Reset()
         +TickVibrato(phase_ticks)
+        +TickPercussion(now_us) bool
         +RefreshPitch()
         +RefreshActiveFmVolume()
         +IsActive() bool
@@ -70,6 +71,18 @@ classDiagram
         +NoteOn(key, velocity) int
         +NoteOff(key) int
         +AllNoteOff()
+        +TickPercussion(now_us) bool
+    }
+
+    class SsgPercussion {
+        -slots_ : Slot[12]
+        -hits_ : Hit[12]
+        -noise_owner_ : int8_t[4]
+        +NoteOn(key, tone, velocity, channel_volume) bool
+        +StopNote(key)
+        +AllStop()
+        +SetChannelVolume(channel_volume)
+        +Tick(now_us) bool
     }
 
     class MidiPanelController {
@@ -94,6 +107,8 @@ classDiagram
     IVoiceReclaimable <|.. RhythmChannel
     NoteChannel --> VoiceAllocator : allocate request
     RhythmChannel --> OpnBase : rtm_*
+    RhythmChannel *-- SsgPercussion : ENABLE_SSG_PERCUSSION
+    SsgPercussion --> OpnBase : ssg_*
     MidiPanelController --> IMidiPanelDriver
 ```
 
@@ -235,6 +250,7 @@ classDiagram
 | `MidiChannel` | `channel/MidiChannel.h/cpp` | チャンネル共通の CC / RPN / NRPN ステートマシン |
 | `NoteChannel` | `channel/NoteChannel.h/cpp` | メロディ発音、Voice キュー、ソフトウェア LFO |
 | `RhythmChannel` | `channel/RhythmChannel.h/cpp` | ch10 リズム。Voice を使わずチップを直接操作 |
+| `SsgPercussion` | `channel/SsgPercussion.h/cpp`、`channel/SsgPercussionTones.cpp` | ch10 のうちリズム音源で鳴らせない打楽器を SSG で鳴らす（[design_ssg_percussion.md](../../synth/design_ssg_percussion.md)） |
 | `Voice` / `NoteVoice` / `CsmVoice` | `voice/` | 発音単位の抽象と FM / CSM 実装 |
 | `ToneBank` | `tone/ToneBank.h/cpp` | Bank / Program から FM 音色を選ぶ（[design_tone_bank.md](../../synth/design_tone_bank.md)）。`NoteChannel` は無音かどうかを `Resolve()` で調べる |
 | `ICsmEventSink` | `voice/ICsmEventSink.h` | CSM Start/Stop 送信先インターフェース（実体は app 層の `CsmEventSink`、[design_csm_frame.md](../../synth/design_csm_frame.md)） |

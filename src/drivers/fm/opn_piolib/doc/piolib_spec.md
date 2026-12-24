@@ -32,7 +32,7 @@ Raspberry Pi Pico 系マイコン（RP2040 / RP2350）の PIO を用いて、YM2
 | --- | --- |
 | `void write_reg(const fm_device_t *dev, uint8_t addr, uint8_t a1, uint8_t data)` | レジスタ書き込み（addr + data、W1/W2 自動）。 |
 | `uint8_t read_status(const fm_device_t *dev, uint8_t a1)` | ステータス読み出し（`a1`: 0=Status0, 1=Status1）。 |
-| `uint8_t read_reg(const fm_device_t *dev, uint8_t addr, uint8_t a1)` | レジスタ読み出し（W1=0 アドレス限定、[10.3 節](#103-read_reg-対象)）。 |
+| `uint8_t read_reg(const fm_device_t *dev, uint8_t addr, uint8_t a1)` | レジスタ読み出し（対象は [10.3 節](#103-read_reg-対象)。SSG はアドレスサイクルのあと 17 φM 待つ）。 |
 | `void write_reg_data(const fm_device_t *dev, uint8_t a1, uint8_t data)` | アドレス省略アクセスの書き込み（[8.2 節](#82-main_entry通常書き込み)の idle に data ワード 1 個を投入）。 |
 | `uint8_t read_reg_data(const fm_device_t *dev, uint8_t a1)` | アドレス省略アクセスの読み出し（[8.5 節](#85-アドレス省略アクセスのデータサイクル読み出しdata_read_entry)。呼び出し側が直前にレジスタアドレスをラッチ済みであること）。 |
 
@@ -344,7 +344,7 @@ status_entry:
 | Word 1 | アドレス書き込み（A0=0） | `fm_make_read_reg_word1()` = `fm_make_write_word(addr, …, w_count=0)` |
 | Word 2 | データサイクル（読み出し、A0=1） | `fm_make_read_reg_word2()` = `fm_make_write_word(0, chip_id, a0=1, …, tacc)` |
 
-Word 1 は `main_entry` と同型の `/WR` 57 サイクル。W1=0 のアドレス専用（`read_reg` 対象はすべて W1=0）。
+Word 1 は `main_entry` と同型の `/WR` 57 サイクル。`reg_entry` は W1 を持たないので、SSG（A1=0, 0x00–0x0f）の読み出しでは、下の手順 3 と 4 の間に CPU で 17 φM 分（µs に切り上げ）待つ。待つ時間は `read_reg()` が求めて `fm_read_reg_raw()` の `w1_us` に渡す（[10.2 節](#102-write_reg-の-w1--w2-判定)）。
 
 Word 2 は **書き込みワードと同じ bits[11:0] レイアウト**で `out pins, 12` する（A0=1, CS を正しく駆動するため）。`out pindirs` は PIO では行わず、**CPU が Word 1 完了後に `fm_bus_set_consecutive_pindirs_side3()` で D0–D7 を入力化**してから Word 2 を投入する。
 
@@ -367,7 +367,7 @@ reg_wr_low:
 
 1. `fm_bus_begin_read()` — idle 待ち + `reg_entry` へ side 3 jmp
 2. Word 1 投入
-3. `fm_bus_wait_write_idle()` — アドレスサイクル完了（SM が Word 2 の `pull` で停止）
+3. `fm_bus_wait_write_idle()` — アドレスサイクル完了（SM が Word 2 の `pull` で停止）。`w1_us` が 0 でなければ、続けてその時間だけ待つ
 4. `fm_bus_set_consecutive_pindirs_side3(D0–D7, input)`
 5. Word 2 投入
 6. RX 回収、`fm_bus_restore_d_output()`、idle 待ち
@@ -442,7 +442,7 @@ FIFO が空でも W 待ちループ中はアイドルではないため、FIFO �
 | --- | --- |
 | `fm_write_reg_raw(bus, addr_word, data_word)` | ロック保持。投入前のみ idle 待ち。2 ワード投入後は W2 消化を待たずに返る。 |
 | `fm_read_status_raw(...)` | ロック保持。`fm_bus_begin_read` → 1 ワード → RX → D 復帰 → idle。 |
-| `fm_read_reg_raw(...)` | ロック保持。[8.4 節](#84-レジスタ-readreg_entry)の 2 ワード + CPU pindirs 手順。 |
+| `fm_read_reg_raw(..., w1_us)` | ロック保持。[8.4 節](#84-レジスタ-readreg_entry)の 2 ワード + CPU pindirs 手順。アドレスサイクルのあと `w1_us` だけ待つ。 |
 
 ### 9.4 Key On/Off ゲートレジスタだけ同期させる理由
 
@@ -485,8 +485,7 @@ W1:
 
 | A1 | アドレス | W1 [φM] |
 | ---: | --- | ---: |
-| 0 | 0x00–0x0d | 0 |
-| 0 | 0x0e–0x0f | 17 |
+| 0 | 0x00–0x0f | 17 |
 | 1 | 0x00–0x10 | 0 |
 | 0 | 0x10–0x1d | 17 |
 | 0/1 | 0x21–0xb6 | 17 |
@@ -495,14 +494,14 @@ W2:
 
 | A1 | アドレス | W2 [φM] |
 | ---: | --- | ---: |
-| 0 | 0x00–0x0f | 0 |
+| 0 | 0x00–0x0f | 17 |
 | 1 | 0x00–0x10 | 0 |
 | 0 | 0x10 | 576 |
 | 0 | 0x11–0x1d | 83 |
 | 0/1 | 0x21–0x9e | 83 |
 | 0/1 | 0xa0–0xb6 | 47 |
 
-I/O PortA/B（A1=0, 0x0e/0x0f）はデータシート上SSG扱い（W1=W2=0）だが、実機ではアドレスライト直後（W1=0）のデータライトを行うと、直前に書き込んだFMレジスタの値（音程・音量・音色・Key on/off等、いずれも同条件で再現）が正しく反映されなくなることが確認されたため、FM相当のW1（17サイクル）を常時適用する。W2は0のままで問題ないこと、読み出しは待ち0のままで問題ないことも実機(YM2608/YM2203)で確認済み。
+SSG（A1=0, 0x00–0x0f）は YM2608 / YM2203 のデータシートでは W1=W2=0 だが、全チップに FM と同じ 17 サイクルを当てる。YMF288 はアドレスライト後・データライト後とも 15 サイクル要る（YMF288 データシート 5-5-2）。YM2608 も、待ち 0 で SSG を頻繁に書くと書き込みが失われることを実機で確認した。I/O PortA/B（0x0e/0x0f）は YM2608 / YM2203 でも、W1=0 だと直前に書き込んだ FM レジスタの値が反映されない。経緯は spec_opn.md の「SSG レジスタの待ち時間」。
 
 ### 10.3 `read_reg()` 対象
 
