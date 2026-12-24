@@ -321,6 +321,9 @@ LcdMenuのコールバック（`ItemCommand`の`void(*)()`、Widgetの`onChange`
 | 指定した音色セットが無い | `Tone: not found` |
 | 音源エンジンが応答しない | `Tone: busy` |
 | 読み込みに失敗 | `Tone: load failed` |
+| SysEx で読み込み完了 | `Tone: SysEx` |
+
+SysEx の表示は、SMF の再生中なら次の曲まで残る。
 
 ### 7.2 初期メニュー構成
 
@@ -368,7 +371,7 @@ flowchart TD
 | **Playlist** | `Platform::ForEachPlaylistFile()`で列挙した`playlist`フォルダ内のファイルを名前昇順で並べる。PUSHで`SmfPlayer::RequestPlayPlaylist(position)`を呼び、Transport画面へ移る。フォルダが無い、または空のときは`(no files)` |
 | **Now Playing** | 再生中（`Playing`/`Paused`）なら Transport 画面へ直接移る（`OpenNowPlaying()`）。`Idle` のときは何もしない |
 | **Play Options** | `Repeat`（`ItemCommand`: Off/1/Loop）・`Shuffle`（`ItemCommand`: Off/On）・`Playback`（`ItemCommand`: Single/Cont.）・`Tempo`（`VolumeItem`: 曲開始時の既定テンポ倍率）の再生制御設定 |
-| **Tone Set** | `Built-in` と `tone` フォルダの `.wopn`（拡張子は表示しない）を`ItemCommand`で並べる。使用中のものに`*`を付ける。PUSHで`SmfPlayer::RequestSelectToneSet(position)`を呼ぶ（[design_tone_bank.md](../synth/design_tone_bank.md#3-音色セットの選択と読み込み)）。`BUILD_SD_CARD=OFF`では`Built-in`だけ |
+| **Tone Set** | `Built-in` と `tone` フォルダの `.wopn`（拡張子は表示しない）を`ItemCommand`で並べる。使用中のものに`*`を付ける。PUSHで`SmfPlayer::RequestSelectToneSet(position)`を呼ぶ（[design_tone_bank.md](../synth/design_tone_bank.md#3-音色セットの選択と読み込み)）。`BUILD_SD_CARD=OFF`では`Built-in`だけ。SysEx の音色を使用中は、どの項目にも`*`を付けない |
 | **Transport** | `Pause`/`Resume`・`Stop`・`Next`・`Prev`・`Tempo`。曲を選んだときに移り、再生が終わると元の一覧へ戻る |
 | **Settings** | `LED Mode`（`ItemToggle`、[7.3節](#73-led表示モード切替settings--led-mode)）・`RhythmVol`（`VolumeItem`、[7.5節](#75-リズム音量補正settings--rhythmvol)）・`Volume`（[7.4節](#74-音量調整settings--volume)）・`System Info`（`ItemLabel`） |
 | **Volume** | 先頭にミキサー出力のオフセットを調整する`OutOffset`行、続いてNJU72343の全16CHを1行1CHで並べ、`PUSH`で編集モードに入り0.5dB単位（Mute含む）で個別調整する読み取り/書き込み画面。常時ミュート対象CHは表示のみで編集不可（[7.4節](#74-音量調整settings--volume)） |

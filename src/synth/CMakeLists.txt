@@ -13,6 +13,7 @@ add_library(synth STATIC
     voice/csm/CsmSysExReceiver.cpp
     voice/csm/CsmUserBank.cpp
     tone/ToneBank.cpp
+    tone/ToneSysExReceiver.cpp
 )
 
 target_include_directories(synth PUBLIC

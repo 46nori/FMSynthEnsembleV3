@@ -119,7 +119,6 @@ UI は`SmfPlayer::GetStatus()`で、次の内容を持つ`SmfPlayer::Status`を�
 | `tempo_scale_percent` | 再生中の曲のテンポ倍率（%） |
 | `default_tempo_scale_percent` | 既定倍率（%、セッションの有無に関わらず有効） |
 | `track_serial` | 曲を開始するたびに進む通し番号。UIが既定倍率の読み込みを検知するのに使う |
-| `tone_set` | 使用中の音色セット（0は内蔵、1以上は`tone`フォルダ内の位置。セッションの有無に関わらず有効） |
 
 ## 4. 再生範囲
 

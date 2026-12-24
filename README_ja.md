@@ -18,7 +18,7 @@ YAMAHAのOPN系FM音源LSIを使ったUSB MIDIシンセサイザ
   - [MIDIインプリメンテーションチャート](./doc/midi_implementation_chart.md)
   - **16 チャンネル** マルチティンバー、チャンネルごとのON/OFF
   - **最大24音同時発音**
-  - SDカード上のWOPN形式の音色セットに切り替え可能（LCDメニューから選択）
+  - WOPN形式の音色セットに切り替え可能（SDカードからLCDメニューで選択、またはSysExで転送）
 - **SMFファイル再生**
   - SMF（Standard MIDI File）をSDカードから直接再生。USB MIDIホスト接続なしでも演奏可能
   - Format 0 / Format 1（複数トラック）対応

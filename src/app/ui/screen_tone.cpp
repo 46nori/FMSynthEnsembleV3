@@ -17,6 +17,7 @@
 
 #include "config.h"
 #include "menu_context.h"
+#include "tone_bank_service.h"
 
 #if BUILD_SD_CARD
 #include <array>
@@ -41,7 +42,7 @@ char g_labels[kMaxItems][kLabelLen + 1];  // 1文字目は使用中の印
 MenuItem* g_items[kMaxItems];
 MenuScreen* g_screen = nullptr;
 int g_count = 0;
-uint16_t g_marked = 0;  // 印を付けている項目
+int g_marked = 0;  // 印を付けている項目。SysEx の音色を使用中は -1
 
 bool CollectToneFile(void* /*context*/, const char* path) {
     if (g_count >= kMaxItems) {
@@ -90,25 +91,45 @@ void SyncToneSet() {
     if (g_screen == nullptr) {
         return;
     }
-    const uint16_t current = SmfPlayer::GetStatus().tone_set;
-    if (current == g_marked || current >= g_count) {
+    const uint16_t current = ToneBankCurrentSet();
+    const int marked = current < g_count ? current : -1;
+    if (marked == g_marked) {
         return;
     }
-    g_labels[g_marked][0] = ' ';
-    g_labels[current][0] = '*';
-    g_marked = current;
+    if (g_marked >= 0) {
+        g_labels[g_marked][0] = ' ';
+    }
+    if (marked >= 0) {
+        g_labels[marked][0] = '*';
+    }
+    g_marked = marked;
     RefreshIfShowing(g_screen);
 }
 
 #else
 
+namespace {
+
+char g_builtinLabel[] = "*Built-in";  // SysEx の音色を使用中は印を外す
+MenuScreen* g_screen = nullptr;
+
+}  // namespace
+
 MenuScreen* BuildToneSetScreen() {
-    return new MenuScreen(std::vector<MenuItem*>{
-        new ItemLabel("*Built-in"),
+    g_screen = new MenuScreen(std::vector<MenuItem*>{
+        new ItemLabel(g_builtinLabel),
     });
+    return g_screen;
 }
 
-void SyncToneSet() {}
+void SyncToneSet() {
+    const char mark = ToneBankCurrentSet() == 0 ? '*' : ' ';
+    if (g_screen == nullptr || g_builtinLabel[0] == mark) {
+        return;
+    }
+    g_builtinLabel[0] = mark;
+    RefreshIfShowing(g_screen);
+}
 
 #endif
 

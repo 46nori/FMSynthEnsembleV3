@@ -66,6 +66,7 @@ flowchart LR
     USB -- "gMidiControlQueue (8)" --> ENGINE
     SMF -- "gMidiControlQueue（音色の取り下げ）" --> ENGINE
     ENGINE -- "gToneBankUnloadSeq" --> SMF
+    ENGINE -- "gToneBankUnloadSeq" --> USB
     PANEL -- "gPanelChannelBitmap" --> ENGINE
     ENGINE -- "gLastNoteOnBitmap" --> PANEL
     ENGINE -- "gResetPulseSeq" --> PANEL
@@ -150,7 +151,7 @@ flowchart TD
 3. `MidiStreamAssembler` 内部で `MidiParser` パース、`MidiController` の対応判定、`MidiSysEx` の分類を行い、確定したイベント/SysExを `IMidiStreamSink`（実装は `UsbMidiTask` 内の `UsbMidiStreamSink`）へ通知する。詳細は [design_midi_pipeline.md](design_midi_pipeline.md#5-core0-処理フロー) を参照
 4. `UsbMidiStreamSink::OnMidiEvent`: 対応する演奏イベントに `timestamp_us` を付与し、`gMidiQueue` へ投入（ノンブロッキング）
 5. `UsbMidiStreamSink::OnProfileReset`: 標準リセット SysEx または System Reset (0xFF) を受けて `gMidiControlQueue` へ `MidiControlEvent::Reset` を投入
-6. `UsbMidiStreamSink::OnVendorSysEx`: CSM ユーザーバンクの登録・消去を行い、結果を USB MIDI でホストへ返す（[design_csm_user_bank.md](../synth/design_csm_user_bank.md)）
+6. `UsbMidiStreamSink::OnVendorSysEx`: CSM ユーザーバンクの登録・消去（[design_csm_user_bank.md](../synth/design_csm_user_bank.md)）と音色セットの読み込み（[design_tone_bank.md](../synth/design_tone_bank.md#4-sysex-による読み込み)）を行い、結果を USB MIDI でホストへ返す
 7. Realtime / 不明メッセージは Drop
 8. データが空の場合: ポーリングモード（`USB_MIDI_IRQ_DRIVEN=OFF`）では `vTaskDelay(1ms)`。イベント待機モードでは `tud_task_ext` が待機済みのため追加待機なし
 
@@ -241,7 +242,7 @@ Note / Effect の優先度付けや間引きは行わず、Core0 が転送対象
 |---|---|
 | 型 | `MidiControlEvent`（固定長） |
 | 長さ | 8 要素（`kMidiControlQueueLength`） |
-| Producer | UsbMidiTask（SysEx 標準リセット、System Reset）、MidiPanelTask（CH10 長押し）、DebugTask（コンソールコマンド） |
+| Producer | UsbMidiTask（SysEx 標準リセット、System Reset、音色の取り下げ）、MidiPanelTask（CH10 長押し）、DebugTask（コンソールコマンド）、SmfPlayerTask（音色の取り下げ） |
 | Consumer | MidiEngineTask (Core1) |
 | 処理優先度 | MIDI イベント処理後に最大 1 件処理 |
 
@@ -256,8 +257,8 @@ Queue Full への耐性: Producer は `xQueueSend*(..., 0)` を使い、ブロ�
 | `gPanelChannelBitmap` | MidiPanelTask (Core0) | MidiEngineTask (Core1) | `volatile uint16_t` |
 | `gLastNoteOnBitmap` | MidiEngineTask (Core1) | MidiPanelTask (Core0) | `volatile uint16_t` |
 | `gResetPulseSeq` | MidiEngineTask (Core1) | MidiPanelTask (Core0)、InfoScreenTask (Core0、`BUILD_I2C_DISPLAY=ON`時) | `volatile uint32_t` |
-| `gToneBankUnloadSeq` | MidiEngineTask (Core1) | SmfPlayerTask (Core0) | `std::atomic<uint32_t>` |
-| 読み込んだ音色バンク（`ToneBank`） | SmfPlayerTask (Core0) | MidiEngineTask (Core1) | `std::atomic<bool>` で公開 |
+| `gToneBankUnloadSeq` | MidiEngineTask (Core1) | SmfPlayerTask、UsbMidiTask (Core0) | `std::atomic<uint32_t>` |
+| 読み込んだ音色バンク（`ToneBank`） | SmfPlayerTask、UsbMidiTask (Core0)。ミューテックスと状態で排他 | MidiEngineTask (Core1) | `std::atomic<bool>` で公開 |
 | CSM ユーザーバンクの登録表 | `UsbMidiTask` (Core0) | MidiEngineTask、CsmFrameTask (Core1) | 状態とアドレスを `std::atomic` で公開 |
 | CSM ユーザーバンクの使用中フレーズ（検索で選んだもの、発音中のもの） | MidiEngineTask、CsmFrameTask (Core1)。変数ごとに 1 タスク | `UsbMidiTask` (Core0) | `std::atomic` |
 | `gPendingReset` | `MidiIpcSendMidiControl` (Core0) / `MidiEngineTask` (Core1) | MidiEngineTask (Core1) | `std::atomic<bool>` |
@@ -268,7 +269,7 @@ Queue Full への耐性: Producer は `xQueueSend*(..., 0)` を使い、ブロ�
 
 CSM ユーザーバンクは、登録した大きなデータをキューで送らずに共有する。公開と回収の手順は [design_csm_user_bank.md](../synth/design_csm_user_bank.md#7-並行性と所有権) に書く。
 
-音色バンクを読み込み直すときは、SmfPlayerTask が `ToneBankUnload` を `gMidiControlQueue` に送り、`gToneBankUnloadSeq` が進むのを待ってから書き換える（[design_tone_bank.md](../synth/design_tone_bank.md#3-音色セットの選択と読み込み)）。
+音色バンクを読み込み直すときは、書き込むタスク（SmfPlayerTask か UsbMidiTask）が `ToneBankUnload` を `gMidiControlQueue` に送り、`gToneBankUnloadSeq` が進むのを待ってから書き換える（[design_tone_bank.md](../synth/design_tone_bank.md#3-音色セットの選択と読み込み)）。
 
 ---
 

@@ -14,19 +14,16 @@
 #include "pico/time.h"
 
 #include "config.h"
-#include "midi_ipc.h"
 #include "smf_directory.h"
 #include "smf_sd_byte_source.h"
 #include "tone/ToneBank.h"
+#include "tone_bank_service.h"
 
 #if BUILD_I2C_DISPLAY
 #include "info_screen_task.h"
 #endif
 
 namespace {
-
-// MidiEngineTask の応答を待つ上限
-constexpr int kUnloadTimeoutMs = 1000;
 
 void Notify(const char* message) {
 #if BUILD_I2C_DISPLAY
@@ -69,27 +66,6 @@ bool PrintVisitor(void* context, const char* path) {
     return true;
 }
 
-// 読み込んだ音色を捨てる。表を読む MidiEngineTask 自身に捨てさせ、完了を待つ
-bool UnloadToneBank() {
-    if (!ToneBank::GetInstance().Loaded()) {
-        return true;
-    }
-    const uint32_t before = gToneBankUnloadSeq.load(std::memory_order_acquire);
-    MidiControlEvent event{};
-    event.type = MidiControlType::ToneBankUnload;
-    event.timestamp_us = static_cast<uint32_t>(time_us_64());
-    if (!MidiIpcSendMidiControl(event)) {
-        return false;
-    }
-    for (int i = 0; i < kUnloadTimeoutMs; ++i) {
-        if (gToneBankUnloadSeq.load(std::memory_order_acquire) != before) {
-            return true;
-        }
-        vTaskDelay(pdMS_TO_TICKS(1));
-    }
-    return false;
-}
-
 bool LoadToneBank(const char* path) {
     ToneBank& bank = ToneBank::GetInstance();
     static Platform::SmfSdByteSource source;  // FIL が大きいのでスタックに置かない
@@ -126,7 +102,7 @@ bool LoadToneBank(const char* path) {
 
 }  // namespace
 
-bool SelectToneSet(uint16_t position, uint16_t& current) {
+bool SelectToneSet(uint16_t position, void (*on_switch)(void*), void* context) {
     FindContext found{position};
     if (position != 0) {
         Platform::ForEachToneFile(FindVisitor, &found);
@@ -138,21 +114,22 @@ bool SelectToneSet(uint16_t position, uint16_t& current) {
         Notify("Loading tones...");
     }
 
-    if (!UnloadToneBank()) {
+    if (!ToneBankBeginFileLoad()) {
         std::printf("tone: engine is busy\n");
         Notify("Tone: busy");
         return false;
     }
+    on_switch(context);
 
     if (position == 0) {
         std::printf("tone: using built-in tones\n");
         Notify("Tone: Built-in");
-        current = 0;
+        ToneBankEndFileLoad(0);
         return true;
     }
     if (!LoadToneBank(found.path)) {
         Notify("Tone: load failed");
-        current = 0;
+        ToneBankEndFileLoad(0);
         return false;
     }
     char message[32];
@@ -161,11 +138,15 @@ bool SelectToneSet(uint16_t position, uint16_t& current) {
     std::snprintf(message, sizeof(message), "Tone: %.*s",
                   static_cast<int>(dot != nullptr ? dot - name : std::strlen(name)), name);
     Notify(message);
-    current = position;
+    ToneBankEndFileLoad(position);
     return true;
 }
 
-void PrintToneSets(uint16_t current) {
+void PrintToneSets() {
+    const uint16_t current = ToneBankCurrentSet();
+    if (current == kToneSetSysEx) {
+        std::printf("(using SysEx tones)\n");
+    }
     std::printf("%c0: Built-in\n", current == 0 ? '*' : ' ');
     PrintContext ctx{current};
     Platform::ForEachToneFile(PrintVisitor, &ctx);
