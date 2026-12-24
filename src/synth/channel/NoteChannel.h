@@ -113,11 +113,10 @@ public:
     void AllNoteOff() override;
 
     /**
-     * @brief 当該チャンネルに割り当てられたVoiceのうち未使用のものを解放する
-     * @return 解放したVoiceへのポインタ
-     * @details 未使用のVoiceがない場合はnullptrを返す
+     * @brief 当該チャンネルに割り当てられたVoiceのうち、指定した状態のものを1つ手放す
+     * @return 手放したVoiceへのポインタ。該当するVoiceがなければnullptr
      */
-    Voice* Reclaim(int mid, bool type) override;
+    Voice* Reclaim(VoiceReclaimStage stage, int mid, bool type) override;
 
     /**
      * @brief 当該チャンネルに割り当てられたVoiceをすべて解放する

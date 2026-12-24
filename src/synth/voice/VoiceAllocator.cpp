@@ -70,22 +70,41 @@ Voice* VoiceAllocator::AllocateVoice(int channel, int mid, bool type) {
         other_candidate->SetChannel(channel);
         return other_candidate;
     }
-    // 未割り当てVoiceがない場合、他のChannelから未使用Voiceを回収する
+    // 未割り当てVoiceがない場合、Channelに割り当て済みのVoiceを回収する
+    // どこかに未使用のVoiceがあるうちは発音中の音を奪わないよう、状態ごとに全Channelを調べる
+    for (const VoiceReclaimStage stage :
+         {VoiceReclaimStage::Free, VoiceReclaimStage::Hold, VoiceReclaimStage::Active}) {
+        Voice* voice = ReclaimFromChannels(stage, channel, mid, type);
+        if (voice != nullptr) {
+            voice->SetChannel(channel);
+            return voice;
+        }
+    }
+    // 回収できるVoiceがなかった
+    ++failed_count;
+    return nullptr;
+}
+
+Voice* VoiceAllocator::ReclaimFromChannels(VoiceReclaimStage stage, int channel, int mid, bool type) {
+    IVoiceReclaimable* requester = nullptr;
     // 優先度の低いMIDI Channelから依頼する
     // 契約: 登録順は ch 昇順固定。ここは逆順走査で ch=15 -> 0 の調停順序を保証する。
     for (auto it = reclaim_targets.rbegin(); it != reclaim_targets.rend(); ++it) {
-        if (it->channel != channel) {
-            auto voice = it->reclaim_target->Reclaim(mid, type);
-            if (voice) {
-                // 未使用Voiceがあった
-                voice->SetChannel(channel);
-                return voice;
-            }
+        if (it->channel == channel) {
+            requester = it->reclaim_target;
+            continue;
+        }
+        Voice* voice = it->reclaim_target->Reclaim(stage, mid, type);
+        if (voice != nullptr) {
+            return voice;
         }
     }
-    // 未使用Voiceがなかった
-    ++failed_count;
-    return nullptr;
+    // 他のChannelになければ、要求元のChannelから回収する。
+    // CsmVoiceは要求元で再トリガーできなかった場合に前の発音を続けるので、対象にしない
+    if (requester == nullptr || type) {
+        return nullptr;
+    }
+    return requester->Reclaim(stage, mid, type);
 }
 
 /**

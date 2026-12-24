@@ -473,7 +473,7 @@ bool RhythmChannel::TickPercussion(uint32_t now_us) {
     return ssg_ ? ssg_->Tick(now_us) : false;
 }
 
-Voice* RhythmChannel::Reclaim(int mid, bool type) {
+Voice* RhythmChannel::Reclaim(VoiceReclaimStage /*stage*/, int /*mid*/, bool /*type*/) {
     return nullptr;
 }
 

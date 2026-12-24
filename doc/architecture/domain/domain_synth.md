@@ -46,7 +46,7 @@ classDiagram
 
     class IVoiceReclaimable {
         <<interface>>
-        +Reclaim(mid, type) Voice*
+        +Reclaim(stage, mid, type) Voice*
         +ReclaimAll()*
     }
 
@@ -59,7 +59,7 @@ classDiagram
         +ComputeVibCents() int16_t
         +ApplyPitchToVoices(vib_cents, allow_vib_dedup)
         +TickVibrato(phase_ticks)
-        +Reclaim(mid, type) Voice*
+        +Reclaim(stage, mid, type) Voice*
     }
 
     class RhythmChannel {

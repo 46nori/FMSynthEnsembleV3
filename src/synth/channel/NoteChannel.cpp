@@ -202,18 +202,21 @@ Voice* NoteChannel::getFreeVoice(int mid, bool type, bool fromFirst) {
     return scanFreeVoice(static_cast<int>(freeQueue.size()) - 1, -1, mid, type);
 }
 
-Voice* NoteChannel::Reclaim(int mid, bool type) {
-    Voice* voice = getFreeVoice(mid, type, true);
-    if (voice == nullptr) {
+Voice* NoteChannel::Reclaim(VoiceReclaimStage stage, int mid, bool type) {
+    Voice* voice = nullptr;
+    switch (stage) {
+    case VoiceReclaimStage::Free:
+        voice = getFreeVoice(mid, type, true);
+        break;
+    case VoiceReclaimStage::Hold:
         voice = stealVoiceFromQueue(holdQueue, type);
-    }
-    if (voice == nullptr) {
+        break;
+    case VoiceReclaimStage::Active:
         voice = stealVoiceFromQueue(activeQueue, type);
+        break;
     }
     if (voice) {
         ++rel_success_count;
-    } else {
-        ++rel_fail_count;
     }
     return voice;
 }

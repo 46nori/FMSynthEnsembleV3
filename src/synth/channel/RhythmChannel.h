@@ -95,10 +95,10 @@ public:
     int NoteOff(int key) override;
 
     /**
-     * @brief 当該チャンネルに割り当てられたVoiceのうち未使用のものを解放する
+     * @brief Voiceの回収に応じる
      * @return FM音源のVoiceは使用しないので常にnullptrを返す
      */
-    Voice* Reclaim(int mid, bool type) override;
+    Voice* Reclaim(VoiceReclaimStage stage, int mid, bool type) override;
 
     /**
      * @brief 当該チャンネルに割り当てられたVoiceをすべて解放する

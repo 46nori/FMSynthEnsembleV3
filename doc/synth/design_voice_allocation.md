@@ -91,18 +91,21 @@ Note On ごとに以下を実施する。
 
 ## 5. 調停ポリシー
 
-要求元チャンネルを req_ch とする。
+要求元チャンネルを req_ch とする。どこかに未使用の Voice があるうちは発音中の音を奪わないように、Voice の状態ごとに全チャンネルを走査する。
 
-1. 調停順序は固定で ch=15 → ch=0 とする
-2. 実装では `AddReclaimTarget()` を ch=0..15 の昇順で登録し、`AllocateVoice()` で逆順走査する
-3. この登録順序が崩れる変更は禁止する。変更時は調停順序の回帰試験を必須とする
-4. req_ch は調停対象から除外する
-5. 各チャンネルに対し `IVoiceReclaimable::Reclaim(mid, type)` を 1 件ずつ要求する
-6. `Reclaim` は同一チャンネル内で freeQueue（未使用・KeyOff 不要）、holdQueue 先頭（最古のサステイン保持 Voice を KeyOff して奪取）、activeQueue 先頭（最古の発音中 Voice を KeyOff して奪取）の順に Voice を返す
-7. 回収できた時点で req_ch に再割り当てする
-8. 全チャンネル走査後も回収できなければ失敗とする
+| 段階（`VoiceReclaimStage`） | 対象 | 奪い方 |
+|---|---|---|
+| 1. `Free` | freeQueue（`module_id` 一致を優先） | KeyOff は不要 |
+| 2. `Hold` | holdQueue の先頭（最も古い、離鍵済みでペダル保持中の Voice） | 発音を止めて奪う |
+| 3. `Active` | activeQueue の先頭（最も古い発音中の Voice） | 発音を止めて奪う |
 
-失敗時は NO_VOICE を返し、当該 Note On は破棄する。
+1. 各段階では、ch=15 → ch=0 の順に `IVoiceReclaimable::Reclaim(stage, mid, type)` を要求する。req_ch は飛ばし、ほかのチャンネルにないときだけ最後に要求する
+2. 回収できた時点で req_ch に割り当て、走査を終える
+3. 3 段階とも回収できなければ失敗とする。NO_VOICE を返し、当該 Note On は破棄する
+
+CsmVoice は req_ch からは回収しない。req_ch が CsmVoice を持っていれば、割り当てを要求する前に Retrigger を試みている。それが失敗したときは前の発音を続けるためである。
+
+実装では `AddReclaimTarget()` を ch=0..15 の昇順で登録し、逆順に走査する。この登録順序を崩してはならない。
 
 ## 6. 状態と不変条件
 
@@ -131,7 +134,7 @@ flowchart TD
     H -- yes --> F
     H -- no --> I{"type 一致の<br>空き Voice?"}
     I -- yes --> F
-    I -- no --> J["横断調停:<br>ch15 → ch0 に Reclaim 要求<br>(req_ch 除外)"]
+    I -- no --> J["横断調停:<br>Free → Hold → Active の段階ごとに<br>ch15 → ch0、最後に req_ch へ Reclaim 要求"]
     J --> K{"回収できた?"}
     K -- yes --> F
     K -- no --> L["NO_VOICE<br>Note On 破棄"]
@@ -155,15 +158,15 @@ flowchart TD
 1. 起動直後の最初の Note On が必ず Allocator 経由になる
 2. チャンネルローカルの free が空でも動作継続できる
 3. 未割り当て空き Voice 枯渇時のみ横断調停が開始される
-4. 調停順序が ch=15 → ch=0 で安定している
+4. 未使用の Voice がある間は発音中の音を奪わず、同じ段階の中では調停順序が ch=15 → ch=0 で安定している
 5. CsmVoice が非 CSM チャンネルの同音再利用経路（7.1 節）に入らない
 6. `module_id` 一致がない場合に未割り当ての他候補へフォールバックできる
-7. 全走査失敗で NO_VOICE になる
+7. req_ch がすべての Voice を使っているときは、req_ch の最も古い Voice を奪って発音する
+8. 全走査失敗で NO_VOICE になる
 
 ## 9. 実装時の注意
 
 - 本実装のチャンネル番号は 0..15 前提で扱う
-- 調停対象から req_ch を除外する条件を必ず保持する
 - キュー操作はクリティカルセクションで保護する
 - `AddReclaimTarget()` の登録順は ch 昇順を維持し、調停順序 ch=15 → ch=0 を不変に保つ
 - 7.1 節の同音再利用経路で Retrigger を使うのは NoteVoice のみに限定する。CSM モードチャンネルの Note On はこの経路を通らない専用処理を持つ（[design_csm_frame.md](design_csm_frame.md) 参照）
