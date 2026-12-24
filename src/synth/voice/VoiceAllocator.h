@@ -25,6 +25,9 @@ private:
     VoiceAllocator();
     ~VoiceAllocator() = default;
 
+    /** @brief 指定した状態のVoiceを、要求元以外のChannel（ch=15 -> 0）、要求元の順に探して回収する */
+    Voice* ReclaimFromChannels(VoiceReclaimStage stage, int channel, int mid, bool type);
+
 public:
     VoiceAllocator(const VoiceAllocator&)            = delete;
     VoiceAllocator& operator=(const VoiceAllocator&) = delete;
@@ -54,7 +57,7 @@ public:
      * @param channel 登録するMIDI Channel No.
      * @param reclaim_target 登録するIVoiceReclaimableのインスタンスへのポインタ
      */
-        void AddReclaimTarget(int channel, IVoiceReclaimable* reclaim_target);
+    void AddReclaimTarget(int channel, IVoiceReclaimable* reclaim_target);
 
     /**
      * @brief 登録したReclaimTargetを全て削除する
@@ -71,7 +74,8 @@ public:
      * voice_poolに未割り当てのVoiceがあればそれを返す。
      * midと一致するVoiceを優先的に割り当てることで、同一Channel内では
      * なるべく同じmoduleが使われるように仕向ける。
-     * ない場合はMIDI ChannelのReclaimTarget経由で未使用のVoiceを回収する。
+     * ない場合はMIDI ChannelのReclaimTarget経由で、未使用、Hold1で保持中、発音中の順に回収する。
+     * どの状態でも、要求元のChannelから回収するのは他のChannelにないときだけで、CsmVoiceは回収しない。
      * 回収できなかった場合はnullptrを返す。
      */
     Voice* AllocateVoice(int channel, int mid, bool type);
