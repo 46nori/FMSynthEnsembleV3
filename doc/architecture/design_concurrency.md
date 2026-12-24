@@ -75,6 +75,7 @@ flowchart LR
 
 - TinyUSB の `tud_task()` / `tud_task_ext()` 呼び出し（USB スタック維持）
 - USB MIDI ストリームのパース・フィルタリング・キュー投入
+- 独自拡張 SysEx による CSM ユーザーバンクの登録・消去と、結果の USB 送信
 - MIDI Panel のハードウェアスキャン（OPN PortA/B 経由）
 - Panel 状態変化の検出と共有変数への書き込み
 - Debugger コンソール入出力
@@ -147,7 +148,7 @@ flowchart TD
 3. `MidiStreamAssembler` 内部で `MidiParser` パース、`MidiController` の対応判定、`MidiSysEx` の分類を行い、確定したイベント/SysExを `IMidiStreamSink`（実装は `UsbMidiTask` 内の `UsbMidiStreamSink`）へ通知する。詳細は [design_midi_pipeline.md](design_midi_pipeline.md#5-core0-処理フロー) を参照
 4. `UsbMidiStreamSink::OnMidiEvent`: 対応する演奏イベントに `timestamp_us` を付与し、`gMidiQueue` へ投入（ノンブロッキング）
 5. `UsbMidiStreamSink::OnProfileReset`: 標準リセット SysEx または System Reset (0xFF) を受けて `gMidiControlQueue` へ `MidiControlEvent::Reset` を投入
-6. `UsbMidiStreamSink::OnVendorSysEx`: `Debugger::HandleSysEx` へ渡す（Reset / dump / stats 等は `gMidiControlQueue` へ投入）
+6. `UsbMidiStreamSink::OnVendorSysEx`: CSM ユーザーバンクの登録・消去を行い、結果を USB MIDI でホストへ返す（[design_csm_user_bank.md](../synth/design_csm_user_bank.md)）
 7. Realtime / 不明メッセージは Drop
 8. データが空の場合: ポーリングモード（`USB_MIDI_IRQ_DRIVEN=OFF`）では `vTaskDelay(1ms)`。イベント待機モードでは `tud_task_ext` が待機済みのため追加待機なし
 
@@ -210,7 +211,7 @@ flowchart LR
     end
     USB -- "対応する演奏イベント<br>（到着順）" --> MQ["gMidiQueue"] --> ENGINE
     SMF -- "対応する演奏イベント<br>（到着順）" --> MQ
-    USB -- "Reset / Debug" --> CQ["gMidiControlQueue"] --> ENGINE
+    USB -- "Reset" --> CQ["gMidiControlQueue"] --> ENGINE
     PANEL -- "Reset(長押し)" --> CQ
     DBG -- "Reset / dump / stats" --> CQ
     USB & PANEL -. "gPendingReset (atomic)" .-> ENGINE
@@ -238,7 +239,7 @@ Note / Effect の優先度付けや間引きは行わず、Core0 が転送対象
 |---|---|
 | 型 | `MidiControlEvent`（固定長） |
 | 長さ | 8 要素（`kMidiControlQueueLength`） |
-| Producer | UsbMidiTask（SysEx 標準リセット、ベンダー SysEx 経由のデバッグコマンド）、MidiPanelTask（CH10 長押し）、DebugTask（コンソールコマンド） |
+| Producer | UsbMidiTask（SysEx 標準リセット、System Reset）、MidiPanelTask（CH10 長押し）、DebugTask（コンソールコマンド） |
 | Consumer | MidiEngineTask (Core1) |
 | 処理優先度 | MIDI イベント処理後に最大 1 件処理 |
 
@@ -253,11 +254,15 @@ Queue Full への耐性: Producer は `xQueueSend*(..., 0)` を使い、ブロ�
 | `gPanelChannelBitmap` | MidiPanelTask (Core0) | MidiEngineTask (Core1) | `volatile uint16_t` |
 | `gLastNoteOnBitmap` | MidiEngineTask (Core1) | MidiPanelTask (Core0) | `volatile uint16_t` |
 | `gResetPulseSeq` | MidiEngineTask (Core1) | MidiPanelTask (Core0)、InfoScreenTask (Core0、`BUILD_I2C_DISPLAY=ON`時) | `volatile uint32_t` |
+| CSM ユーザーバンクの登録表 | `UsbMidiTask` (Core0) | MidiEngineTask、CsmFrameTask (Core1) | 状態とアドレスを `std::atomic` で公開 |
+| CSM ユーザーバンクの使用中フレーズ（検索で選んだもの、発音中のもの） | MidiEngineTask、CsmFrameTask (Core1)。変数ごとに 1 タスク | `UsbMidiTask` (Core0) | `std::atomic` |
 | `gPendingReset` | `MidiIpcSendMidiControl` (Core0) / `MidiEngineTask` (Core1) | MidiEngineTask (Core1) | `std::atomic<bool>` |
 
 `gPanelChannelBitmap` / `gLastNoteOnBitmap` は 16-bit アライン済みの単純値であり、Cortex-M33 では 1 命令でアトミックに読み書きされる。複合操作を行う場合はクリティカルセクションを設けること。`gResetPulseSeq` は MidiEngineTask が MIDI Reset を実適用するたびに単調増加させる 32-bit カウンタで、同様に単一命令でアトミックに読み書きされる。MidiPanelTask は前回値との比較（`!=`）でエッジを検出し、パネル LED の Reset 通知点滅（[design_midi_panel.md](../midi_panel/design_midi_panel.md#11-led-表示モード)）をトリガーする。InfoScreenTask も同様にエッジを検出し、LCD のステータス行に Reset を表示する（[design_display_menu.md](../display/design_display_menu.md#71-演奏状態の表示)）。
 
 `gPendingReset` は `gMidiControlQueue` が満杯で Reset イベントを投入できなかった場合のフォールバックフラグである。Core0 の `MidiIpcSendMidiControl()` が `store(true, release)` し、Core1 の `MidiEngineTask` が MIDI イベント処理後に `exchange(false, acq_rel)` で取得とクリアを同時に行う。`load` のあと別操作で `store(false)` すると、その間に Core0 が再度 `store(true)` した後発 Reset を消すため、取得とクリアはアトミックにする。両コアから書き込まれるため、コンパイラ最適化の抑制だけでなく CPU 間メモリ可視性の保証も必要であり、`volatile bool` ではなく `std::atomic<bool>` を使用する。
+
+CSM ユーザーバンクは、登録した大きなデータをキューで送らずに共有する。公開と回収の手順は [design_csm_user_bank.md](../synth/design_csm_user_bank.md#7-並行性と所有権) に書く。
 
 ---
 
@@ -275,6 +280,7 @@ Queue Full への耐性: Producer は `xQueueSend*(..., 0)` を使い、ブロ�
 | Panel のジョイスティック状態・LED モード（`MidiPanelController` 経由） | ジョイスティック状態は `MidiPanelTask`（`Tick()`）、LED モードは `InfoScreenTask`（`SetLedMode()`） | ジョイスティック状態は `InfoScreenTask`、LED モードは `MidiPanelTask`（[design_midi_panel.md](../midi_panel/design_midi_panel.md#8-並行性所有権)） |
 | `gMidiQueue` への書き込み | `UsbMidiTask`、`SmfPlayerTask`（`BUILD_SD_CARD=ON` 時。[design_smf_player.md](../smf/design_smf_player.md#5-gmidiqueue-への合流) 参照。`gMidiControlQueue` 同様、複数 Producer を許容） | `MidiEngineTask`（`xQueueReceive`） |
 | `gMidiControlQueue` への書き込み | `UsbMidiTask`、`MidiPanelTask`、`DebugTask`（いずれも `MidiIpcSendMidiControl`。FreeRTOS Queue は複数 Producer を許容する） | `MidiEngineTask`（`xQueueReceive`） |
+| CSM ユーザーバンク（登録表とデータ領域） | `UsbMidiTask` のみ。`app` 層のミューテックスで直列にする（[design_csm_user_bank.md](../synth/design_csm_user_bank.md#7-並行性と所有権)） | `MidiEngineTask`、`CsmFrameTask` |
 | NJU72343（`VolumeController`経由のPIO 2-wire serial書き込み・シャドウ状態） | 起動時（スケジューラ開始前）は`Platform::Initialize()`と`main.cpp`、実行時は`InfoScreenTask`（`Settings > Volume`画面）。デバッグ専用の例外として`DebugTask`の`vraw`/`volzc`も書き込み可 | `InfoScreenTask`（`GetChannelVolume()`）、`DebugTask`の`vol` |
 
 `VolumeController`が使う`extern/NJU72343-library`には、FM バスの`opn_piolib`のようなロック機構が無い。`InfoScreenTask`（優先度2）と`DebugTask`（優先度1）は同じCore0上で動作し、優先度の高い`InfoScreenTask`は`DebugTask`をプリエンプトできる。Volume画面の操作中にデバッガの音量コマンドを実行すると、PIO 2-wire serial送信とシャドウ状態更新の間に割り込まれる可能性がある。実チップの値とシャドウ値が一時的に不一致になり得る既知の制約とし、ロックによる保護は行わない。デバッグ用コマンドとVolume画面は同時に操作しない。

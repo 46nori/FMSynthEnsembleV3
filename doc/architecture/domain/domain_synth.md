@@ -124,19 +124,50 @@ classDiagram
 
     class CsmVoice {
         -modules : OpnBase*[4]
+        -phrase_ : const CsmPhrase*
         -frame / lastFrame : int
         -running : bool
         -event_sink_ : ICsmEventSink*
         +SetEventSink(sink)
         +NoteOn(...)  event_sink_->SignalCsmStart
-        +AttachIrq() / Start() / UpdateFrame(first) / Stop()
+        +AttachIrq() / Start(phrase, ...) / UpdateFrame() / Stop()
         -IrqTickThunk(ctx)$
     }
 
     class ICsmEventSink {
         <<interface>>
-        +SignalCsmStart(note, program, volume, lr)*
+        +SignalCsmStart(phrase, note, program, volume, lr)*
         +SignalCsmStop()*
+    }
+
+    class CsmPhrase {
+        <<interface>>
+        +GetParams()* CsmPhraseParams
+        +ReadFrame(index, frame)*
+        +BeginUse(note) / EndUse()
+        +IsRevoked() bool
+    }
+
+    class BuiltinCsmPhrase {
+        -first_ / last_ : int
+    }
+
+    class CsmUserBank {
+        <<singleton>>
+        -phrases_ : Phrase[CSM_USER_PHRASE_MAX]
+        -blocks_ / next_block_
+        -selected_ / playing_ : atomic
+        +GetInstance() CsmUserBank$
+        +BeginLoad(info) / WriteNextBlock(frames, size) / CommitLoad() / AbortLoad()
+        +Erase(scope, target) / Reclaim() bool
+        +Contains(bk_program, note) bool
+        +Select(bk_program, note) CsmPhrase* / ClearSelection()
+    }
+
+    class CsmSysExReceiver {
+        -receiving_ / erasing_ : bool
+        +Handle(source, cmd, payload, len, now_ms, status) Action
+        +FinishErase(timed_out, status) bool
     }
 
     class VoiceAllocator {
@@ -164,6 +195,11 @@ classDiagram
     NoteVoice --> OpnBase : fm_set_*
     CsmVoice --> OpnBase : CH3 / Timer B
     CsmVoice --> ICsmEventSink : Start/Stop（app層が実装）
+    CsmVoice --> CsmPhrase : 再生
+    CsmPhrase <|.. BuiltinCsmPhrase
+    CsmPhrase <|.. CsmUserBank : 内部クラス Phrase
+    CsmVoice --> CsmUserBank : Select
+    CsmSysExReceiver --> CsmUserBank : 登録・消去
 ```
 
 | 要素 | ファイル | 責務 |
@@ -175,5 +211,9 @@ classDiagram
 | `RhythmChannel` | `channel/RhythmChannel.h/cpp` | ch10 リズム。Voice を使わずチップを直接操作 |
 | `Voice` / `NoteVoice` / `CsmVoice` | `voice/` | 発音単位の抽象と FM / CSM 実装 |
 | `ICsmEventSink` | `voice/ICsmEventSink.h` | CSM Start/Stop 送信先インターフェース（実体は app 層の `CsmEventSink`、[design_csm_frame.md](../../synth/design_csm_frame.md)） |
+| `CsmPhrase` | `voice/csm/CsmPhrase.h` | CSM の再生条件とフレームを読むインターフェース |
+| `BuiltinCsmPhrase` | `voice/csm/BuiltinCsmPhrases.h/cpp` | 内蔵の音素片（`VOICE.dat` の区間）。`GetBuiltinCsmPhrase(note)` で選ぶ |
+| `CsmUserBank` | `voice/csm/CsmUserBank.h/cpp` | SysEx で登録したフレーズの保持・検索・回収（[design_csm_user_bank.md](../../synth/design_csm_user_bank.md)）。`NoteChannel` は、鳴らすデータがあるかを `Contains()` で調べる |
+| `CsmSysExReceiver` | `voice/csm/CsmSysExReceiver.h/cpp` | 登録用 SysEx の解釈と転送の状態管理。送り元には関わらない |
 | `VoiceAllocator` | `voice/VoiceAllocator.h/cpp` | Voice プール所有と横断調停（シングルトン） |
 | `MidiPanelController` | `MidiPanelController.h/cpp` | `IMidiPanelDriver` API の仲介 |

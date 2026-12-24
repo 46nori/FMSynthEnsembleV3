@@ -14,6 +14,7 @@
 #include "pico/time.h"
 
 #include "midi_ipc.h"
+#include "midi_ipc_stream_sink.h"
 #include "MidiStreamAssembler.h"
 #include "SmfParser.h"
 #include "SmfMemoryByteSource.h"
@@ -104,34 +105,6 @@ constexpr SmfFixture kFixtures[] = {
     {"test_full_polyphony", kTestFullPolyphonyBytes, sizeof(kTestFullPolyphonyBytes)},
 };
 constexpr uint16_t kFixtureCount = sizeof(kFixtures) / sizeof(kFixtures[0]);
-
-// ---------------------------------------------------------------------------
-// gMidiQueueへの投入
-// ---------------------------------------------------------------------------
-
-class SmfPlayerStreamSink : public IMidiStreamSink {
-public:
-    void OnMidiEvent(const MidiEvent& event) override {
-        MidiEvent evt = event;
-        evt.timestamp_us = static_cast<uint32_t>(time_us_64());
-        (void)MidiIpcSendMidiEvent(evt);
-#if BUILD_I2C_DISPLAY
-        InfoScreen::NotifyPlay();
-#endif
-    }
-
-    void OnProfileReset() override {
-        MidiControlEvent ctl{};
-        ctl.type = MidiControlType::Reset;
-        ctl.channel = 0;
-        ctl.timestamp_us = 0;
-        (void)MidiIpcSendMidiControl(ctl);
-    }
-
-    void OnVendorSysEx(const uint8_t* /*raw*/, uint16_t /*len*/) override {
-        // SMFファイル内でベンダー拡張SysExを使う想定はない
-    }
-};
 
 // 全16チャンネルへAll Notes Off(CC#123)相当を発行する
 // （Playing/Pausedから抜けるすべての経路で行う）
@@ -878,7 +851,7 @@ SmfPlayer::Status SmfPlayer::GetStatus() {
 void SmfPlayerTask(void* /*param*/) {
     gSmfPlayerTaskHandle = xTaskGetCurrentTaskHandle();
 
-    static SmfPlayerStreamSink sink;
+    static MidiIpcStreamSink sink;
     static SmfPlayerRunner runner(sink);
 
     for (;;) {

@@ -25,9 +25,13 @@ void MidiStreamAssembler::HandleCompleteSysEx() {
     case MidiSysExKind::ProfileReset:
         sink_.OnProfileReset();
         break;
-    case MidiSysExKind::VendorDebug:
-        sink_.OnVendorSysEx(sysEx_, sysExLength_);
+    case MidiSysExKind::Vendor: {
+        // Classify() がヘッダ・cmd・終端 F7 の存在を確認済み
+        constexpr uint16_t kPayloadOffset = MidiSysEx::kVendorHeaderLength + 1;
+        sink_.OnVendorSysEx(sysEx_[MidiSysEx::kVendorHeaderLength], &sysEx_[kPayloadOffset],
+                            static_cast<uint16_t>(sysExLength_ - kPayloadOffset - 1));
         break;
+    }
     case MidiSysExKind::Drop:
         break;
     }

@@ -58,6 +58,7 @@ void CsmSignalFrameTick(void) {
         const CsmEvent event{
             CsmEventType::FrameTick,
             gCsmGeneration.load(std::memory_order_acquire),
+            nullptr,
             0,
             0,
             0,
@@ -67,7 +68,7 @@ void CsmSignalFrameTick(void) {
     }
 #else
     if (gCsmEventQueue != nullptr) {
-        const CsmEvent event{CsmEventType::FrameTick, 0, 0, 0, 0, 0};
+        const CsmEvent event{CsmEventType::FrameTick, 0, nullptr, 0, 0, 0, 0};
         (void)xQueueSendToBackFromISR(gCsmEventQueue, &event, &hpw);
     }
 #endif
@@ -78,17 +79,18 @@ void CsmSignalStop(void) {
 #if ENABLE_CSM_START_PREEMPT != 0
     const CsmEvent event{CsmEventType::Stop,
                          gCsmGeneration.load(std::memory_order_acquire),
+                         nullptr,
                          0,
                          0,
                          0,
                          0};
 #else
-    const CsmEvent event{CsmEventType::Stop, 0, 0, 0, 0, 0};
+    const CsmEvent event{CsmEventType::Stop, 0, nullptr, 0, 0, 0, 0};
 #endif
     (void)send_csm_event(event);
 }
 
-void CsmSignalStart(int note, int32_t program, int volume, uint8_t lr) {
+void CsmSignalStart(const CsmPhrase& phrase, int note, int32_t program, int volume, uint8_t lr) {
     if (gCsmEventQueue == nullptr) {
         return;
     }
@@ -97,7 +99,7 @@ void CsmSignalStart(int note, int32_t program, int volume, uint8_t lr) {
     const uint32_t generation = gCsmGeneration.fetch_add(1, std::memory_order_acq_rel) + 1;
     gCsmStartPending.store(true, std::memory_order_release);
 
-    const CsmEvent event{CsmEventType::Start, generation, note, program, volume, lr};
+    const CsmEvent event{CsmEventType::Start, generation, &phrase, note, program, volume, lr};
     if (xQueueSendToFront(gCsmEventQueue, &event, 0) == pdTRUE) {
         return;
     }
@@ -108,13 +110,14 @@ void CsmSignalStart(int note, int32_t program, int volume, uint8_t lr) {
         gCsmStartPending.store(false, std::memory_order_release);
     }
 #else
-    const CsmEvent event{CsmEventType::Start, 0, note, program, volume, lr};
+    const CsmEvent event{CsmEventType::Start, 0, &phrase, note, program, volume, lr};
     (void)send_csm_event(event);
 #endif
 }
 
-void CsmEventSink::SignalCsmStart(int note, int32_t program, int volume, uint8_t lr) {
-    CsmSignalStart(note, program, volume, lr);
+void CsmEventSink::SignalCsmStart(const CsmPhrase& phrase, int note, int32_t program, int volume,
+                                  uint8_t lr) {
+    CsmSignalStart(phrase, note, program, volume, lr);
 }
 
 void CsmEventSink::SignalCsmStop() {

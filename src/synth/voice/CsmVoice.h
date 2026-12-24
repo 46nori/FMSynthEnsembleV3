@@ -12,28 +12,30 @@
 #include "ICsmEventSink.h"
 #include "OpnBase.h"
 #include "Voice.h"
-
-// 音声データ
-#include "csm/VOICE.dat"
+#include "csm/CsmPhrase.h"
 
 class CsmVoice : public Voice {
 private:
     std::array<OpnBase*, 4>& modules;
-    int operators;                      // 使用するオペレータ数
+    int operators;                      // 再生中のデータが使用するオペレータ数
     int num_modules;                    // 使用するFM音源モジュール数 (Init()で確定)
     int modTB;                          // Timer Bを使用するFM音源モジュールの物理Dockインデックス
     std::array<int, 4> dock_indices;    // CSM対応モジュールの物理Dockインデックス一覧 (コンストラクタで確定)
 
-    int frame;         // 現在再生中のフレーム
-    int interp_count;  // 現在の補間回数
-    int lastFrame;     // 最終フレーム
-    bool isLastFrame;  // 最終フレームフラグ
-
-    struct frame_format data;  // チップへ書く値（補間後）
-    struct frame_format from;  // 補間の起点（直前のフレームの値）
-
-    // CSM playback state is owned by CsmFrameTask.
+    // 再生状態。CsmFrameTask だけが読み書きする
+    const CsmPhrase* phrase_ = nullptr;  // 再生中のデータ（再生していなければ nullptr）
+    int frame;                           // 現在再生中のフレーム
+    int interp_count;                    // 現在の補間回数
+    int interpolate;                     // 1 フレームの補間の分割数
+    int lastFrame;                       // 最終フレーム
+    bool isLastFrame;                    // 最終フレームの最後の段を再生中
+    CsmFrame data{};                     // チップへ書く値（補間後）
+    CsmFrame from{};                     // 補間の起点（直前のフレームの値）
+    CsmFrame target{};                   // 補間の目標（再生中のフレームの値）
     bool running;
+
+    // 最後に発音を依頼したデータの Note Off の動作。MidiEngineTask だけが読み書きする
+    bool stop_on_note_off_ = false;
 
     int irq_gpio_ = -1;
     static void IrqTickThunk(void* ctx);
@@ -103,14 +105,14 @@ public:
 
     /**
      * @brief Note Off
-     * @details ENABLE_CSM_STOP_IMMEDIATE が有効なときのみ Stop を投入する。
-     *          無効時はフレーム終端まで再生を続ける。
+     * @details Note Off の動作が「停止」のデータのときだけ Stop を投入する。
+     *          「最後まで」のデータはフレーム終端まで再生を続ける。
      */
     void NoteOff() override;
 
     /**
      * @brief All Sound Off / ボイス奪取などで CSM を直ちに停止する
-     * @details ENABLE_CSM_STOP_IMMEDIATE に関わらず Stop イベントを投入する。
+     * @details データの Note Off の動作に関わらず Stop イベントを投入する。
      */
     void ForceOff() override;
 
@@ -127,7 +129,7 @@ public:
     void SetPan(uint8_t lr) override;
 
     /**
-     * @brief CSMモードの初期化（CH3 / Timer B。IRQ 登録は AttachIrq）
+     * @brief CSMモードの初期化（CH3。Timer B は Start、IRQ 登録は AttachIrq）
      */
     void Init();
 
@@ -146,16 +148,16 @@ public:
     void SetEventSink(ICsmEventSink* sink);
 
     /**
-     * @brief 再生開始とフレームの更新処理
-     * @param isFirst true:再生開始, false:フレーム更新(2回目以降)
-     * @details 2回目以降はTimer Bのオーバーフローごとに呼び出す。
+     * @brief フレームの更新処理
+     * @details Timer Bのオーバーフローごとに呼び出す。最初のフレームは Start() が処理する。
      */
-    void UpdateFrame(bool isFirst);
+    void UpdateFrame();
 
     /**
-     * @brief CsmFrameTask 上でCSM再生を開始
+     * @brief CsmFrameTask 上でCSM再生を開始し、最初のフレームを処理する
+     * @param phrase 再生データ。再生が終わるまで参照する
      */
-    void Start(int note, int32_t program, int volume, uint8_t lr);
+    void Start(const CsmPhrase& phrase, int note, int32_t program, int volume, uint8_t lr);
 
     /** 
      * @brief フレームオーバーの検出
@@ -191,16 +193,28 @@ private:
 
     /** 
      * @brief フレームパラメータの更新
-     * @param isFirst true:最初のフレームから再生する
-     * @return true:最終フレームを検出した
      * @details 最終フレームなら、次回のTimer Bのオーバーフローで再生を終了する
      */
-    bool update(bool isFirst);
+    void update();
 
-    void phraseSetupFromKey(bool isFirst);
-    uint16_t loadFramePitchAndMarkLast();
-    void interpolateStep(uint16_t pitch_from_table);  // INTERPOLATE は VOICE.dat が定義する
-    void writeFrameParametersToModules(uint16_t timer_a_pitch);
+    /**
+     * @brief 発音するデータを選び、CsmFrameTask へ再生開始を依頼する
+     * @return true:依頼した, false:ユーザーバンクに該当するデータがなく、何もしなかった
+     */
+    bool requestStart(int note, int32_t program, int vol, uint8_t lr);
+
+    /**
+     * @brief phrase_ の再生条件を設定し、最初のフレームの前の状態にする
+     */
+    void setupPhrase();
+
+    /**
+     * @brief 予約した全オペレータを消音する
+     */
+    void muteOperators();
+
+    void interpolateStep();
+    void writeFrameParametersToModules();
     void restartTimersAllDocks();
     void advanceContentStep();
 };

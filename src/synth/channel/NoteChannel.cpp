@@ -9,6 +9,9 @@
 #include "VoiceLimits.h"
 #include "config.h"
 #include "debugger.h"
+#if ENABLE_CSM != 0
+#include "csm/CsmUserBank.h"
+#endif
 
 namespace {
 
@@ -371,13 +374,26 @@ int NoteChannel::NoteOn(int key, int velocity) {
 
 #if ENABLE_CSM != 0
     if (bCsmVoiceMode) {
-        for (auto& voice : activeQueue) {
-            if (voice->GetType() &&
-                voice->TryRetrigger(key, bk_program, EffectiveVolume(velocity), effect, outputLR,
-                                    /*vib_cents=*/0, /*trem_atten=*/0)) {
-                voice->SetVelocity(velocity);
-                DPRINTF(3, " C%02d ", voice->id);
-                return 1;
+        // 鳴らすデータがなければ、ボイスを確保せず、発音中の CSM もそのままにする
+        if (CsmUserBank::IsUserProgram(bk_program) &&
+            !CsmUserBank::GetInstance().Contains(bk_program, key)) {
+            return -1;
+        }
+
+        // Hold で保留中の CsmVoice も再利用する（CSM の発音は 1 つだけで、新しく確保できない）
+        for (VoiceQueue* queue : {&activeQueue, &holdQueue}) {
+            for (auto it = queue->begin(); it != queue->end(); ++it) {
+                Voice* voice = *it;
+                if (voice->GetType() &&
+                    voice->TryRetrigger(key, bk_program, EffectiveVolume(velocity), effect, outputLR,
+                                        /*vib_cents=*/0, /*trem_atten=*/0)) {
+                    voice->SetVelocity(velocity);
+                    DPRINTF(3, " C%02d ", voice->id);
+                    if (queue == &holdQueue) {
+                        moveVoice(holdQueue, it, activeQueue);
+                    }
+                    return 1;
+                }
             }
         }
 

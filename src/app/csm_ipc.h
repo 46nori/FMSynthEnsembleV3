@@ -20,6 +20,7 @@ enum class CsmEventType : uint8_t {
 struct CsmEvent {
     CsmEventType type;
     uint32_t generation;
+    const CsmPhrase* phrase;  // Start のときだけ有効
     int note;
     int32_t program;
     int volume;
@@ -62,7 +63,7 @@ void CsmSignalStop(void);
  * @brief MidiEngineTask から初回フレーム処理を依頼
  * @details MidiEngineTask からの初回CSMフレーム処理を開始
  */
-void CsmSignalStart(int note, int32_t program, int volume, uint8_t lr);
+void CsmSignalStart(const CsmPhrase& phrase, int note, int32_t program, int volume, uint8_t lr);
 
 /**
  * @brief ICsmEventSink の実体（CsmSignalStart/Stopへ転送する）
@@ -71,7 +72,8 @@ void CsmSignalStart(int note, int32_t program, int volume, uint8_t lr);
  */
 class CsmEventSink : public ICsmEventSink {
 public:
-    void SignalCsmStart(int note, int32_t program, int volume, uint8_t lr) override;
+    void SignalCsmStart(const CsmPhrase& phrase, int note, int32_t program, int volume,
+                        uint8_t lr) override;
     void SignalCsmStop() override;
 };
 

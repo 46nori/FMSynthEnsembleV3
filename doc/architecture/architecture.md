@@ -92,7 +92,9 @@ FMSynthEnsembleV3/
 | `main.cpp` | エントリポイント。初期化・電子ボリューム設定・FreeRTOS タスク生成・スケジューラ起動 |
 | `task_config.h` | タスク優先度・スタックサイズ・Core Affinity マスク・`MIDI_PANEL_PERIOD_MS` の定数定義 |
 | `midi_ipc.h/cpp` | MIDI 用 Core 間キューと統計カウンタ |
+| `midi_ipc_stream_sink.h` | 組み立てた MIDI イベントを Core 間キューへ送る sink（USB 受信と SMF 再生で共用） |
 | `csm_ipc.h/cpp` | CSM フレーム処理用イベントキュー |
+| `csm_bank_service.h/cpp` | CSM ユーザーバンクの登録・消去の窓口（排他と待ち合わせ） |
 | `*_task.h/cpp` | 各 FreeRTOS タスクの実装 |
 | `debugger.h/cpp` | デバッグ用モジュール、対話型デバッガの提供 |
 | `ui/`（`BUILD_I2C_DISPLAY=ON`時） | LcdMenu の画面定義・入力アダプタ。詳細は [design_display_menu.md](../display/design_display_menu.md) |
@@ -110,7 +112,7 @@ MIDI バイト列の解釈と転送先決定を担うレイヤ。[Single Parse R
 | `MidiMessage.h` | Core 間転送用の固定長構造体 (`MidiEvent`, `MidiControlEvent`, `MidiEventType`, `MidiControlType`) を定義 |
 | `MidiParser.h/cpp` | MIDI バイト列を `MidiEvent` に変換 (`TryParseEvent`)。SysEx / Realtime の判定補助関数を提供 |
 | `MidiController.h` | 対応 CC の番号と意味 (`MidiControllerAction`) を集約し、Channel Voice の転送可否を判定 |
-| `MidiSysEx.h/cpp` | SysEx を Profile Reset / Vendor Debug / Drop に分類 |
+| `MidiSysEx.h/cpp` | SysEx を Profile Reset / Vendor / Drop に分類 |
 
 **ルール**: `pico-sdk`・FreeRTOS・ドライバ層に依存しない。`MidiMessage.h` の型のみを依存関係として持ち、`app/` から利用される。
 
@@ -152,7 +154,11 @@ synth/
     ├── IVoiceReclaimable.h    Voice 回収インターフェース
     ├── NoteVoice              FM Note Voice
     ├── CsmVoice               CSM（複合正弦波音声合成）Voice
-    └── csm/VOICE.dat          CSM Voice データ
+    └── csm/                   CSM の再生データ
+        ├── CsmPhrase.h        再生データのインターフェース
+        ├── BuiltinCsmPhrases  内蔵の音素片（VOICE.dat）
+        ├── CsmUserBank        SysEx で登録したデータの管理
+        └── CsmSysExReceiver   登録用 SysEx の解釈
 ```
 
 **ルール**: FM 音源デバイスへのアクセスは `drivers/fm` のインターフェース経由とする。
@@ -466,13 +472,12 @@ flowchart LR
 
 ### 7.3 config.h の主なスイッチ
 
-`config.h` にはスイッチのほかに、ビブラートのレンジやリズムの音量補正といった調整値も置く。
+`config.h` にはスイッチのほかに、ビブラートのレンジ、リズムの音量補正、CSM ユーザーバンクの容量（[design_csm_user_bank.md](../synth/design_csm_user_bank.md#8-設定値)）といった調整値も置く。
 
 | スイッチ | 既定 | 内容 | 参照するレイヤ |
 |---|:---:|---|---|
 | `ENABLE_CSM` | 1 | CSM Voice を生成する（[design_csm_frame.md](../synth/design_csm_frame.md)） | `app`、`synth` |
 | `ENABLE_CSM_START_PREEMPT` | 1 | CSM の NoteOn で、現在の発音と未処理の `FrameTick` を捨てて新しい発音を優先する | `app` |
-| `ENABLE_CSM_STOP_IMMEDIATE` | 0 | CSM の NoteOff で発音を直ちに止める。0 ではフレーム終端まで再生する | `synth` |
 | `ENABLE_COARSE_TUNE` | 1 | RPN 0,0,2（Coarse Tune）を音程に反映する | `synth` |
 | `ENABLE_DEBUG_PRINT` | 1 | `DPRINTF` によるログ出力と、MIDI キュー満杯時のログ | `app`、`synth` |
 | `ENABLE_MIDI_TIMING_STATS` | 0 | MIDI キュー滞留・イベント実行時間の詳細計測。診断ビルド用（[design_midi_pipeline.md](design_midi_pipeline.md#8-エラー処理と監視)） | `app` |

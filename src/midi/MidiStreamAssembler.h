@@ -25,8 +25,13 @@ public:
     /** @brief GM/XG/GS プロファイルリセット SysEx または System Reset (0xFF) を受信した */
     virtual void OnProfileReset() = 0;
 
-    /** @brief ベンダー拡張 SysEx (F0 7D 46 4D ... F7) を受信した */
-    virtual void OnVendorSysEx(const uint8_t* raw, uint16_t len) = 0;
+    /**
+     * @brief ベンダー拡張 SysEx (F0 7D 46 4D <cmd> <payload...> F7) を受信した
+     * @param cmd     コマンド番号。意味の解釈は受け取る側が行う
+     * @param payload cmd の次のバイト。呼び出しの間だけ有効
+     * @param len     payload のバイト数（終端の F7 は含まない）
+     */
+    virtual void OnVendorSysEx(uint8_t cmd, const uint8_t* payload, uint16_t len) = 0;
 };
 
 /**

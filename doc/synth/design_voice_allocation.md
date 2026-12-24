@@ -110,7 +110,7 @@ Voice の状態は ACTIVE（`activeQueue`）/ HOLD（`holdQueue`）/ FREE（`fre
 
 不変条件:
 
-- CsmVoice は本節のフェーズ A〜C・7.1 節の Note On フローを通らない。CSM モードのチャンネルでは、Note On はチャンネルの activeQueue 先頭 CsmVoice への無条件 Retrigger（key 一致判定なし）で処理する専用経路を持つ。詳細は [design_csm_frame.md](design_csm_frame.md) を参照
+- CsmVoice は本節のフェーズ A〜C・7.1 節の Note On フローを通らない。CSM モードのチャンネルでは、鳴らすデータがない Note On（[design_csm_user_bank.md](design_csm_user_bank.md#61-note-on)）はボイスを確保せずに終わる。データがある Note On はチャンネルの activeQueue 先頭 CsmVoice への無条件 Retrigger（key 一致判定なし）で処理する専用経路を持つ。CsmVoice が holdQueue にあれば、Retrigger した後に activeQueue へ戻す。詳細は [design_csm_frame.md](design_csm_frame.md) を参照
 
 ## 7. イベント処理
 

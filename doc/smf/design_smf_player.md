@@ -86,7 +86,7 @@ USBライブ入力の取りこぼしを最優先に防ぎつつ、SDカードの
 | SMFフォーマット解釈 | `MThd`/`MTrk` チャンク読み取り、可変長数値（VLQ）のdelta-timeデコード、メタイベント（Tempo, End of Track, Track Name）の解釈 |
 | タイミングスケジューリング | delta-time × 現在のtempoをµsに変換し（テンポ倍率で割る。[design_smf_playback.md 6.4](design_smf_playback.md#64-テンポ倍率)）、実時間で発火する。Format 1（複数トラック）は次イベント時刻が最も早いトラックから順にマージする |
 | チャンネルメッセージのバイトストリーム化 | メタイベントを除いた生のMIDIチャンネルメッセージ（ランニングステータス込み）を `MidiStreamAssembler::PushByte()` に投入する。**MIDIバイト列の意味解釈は既存の `MidiParser`/`MidiController` に委譲し、SMF側で独自に再実装しない**（Single Parse Ruleの趣旨を踏襲） |
-| IPC投入 | `IMidiStreamSink` 実装（`UsbMidiStreamSink` と同様の構造）経由で `MidiIpcSendMidiEvent()` を呼び出し、`gMidiQueue` へ送信する。タイムスタンプ付与のタイミングもUSB経路と同じ（`sink.OnMidiEvent` 内で `time_us_64()` を取得） |
+| IPC投入 | USB 経路と共通の sink（`MidiIpcStreamSink`）経由で `MidiIpcSendMidiEvent()` を呼び出し、`gMidiQueue` へ送信する。タイムスタンプ付与のタイミングもUSB経路と同じ（`sink.OnMidiEvent` 内で `time_us_64()` を取得） |
 | 再生制御 | DebuggerとLCDメニューからの Play/Stop/Pause/Resume/Next/Prev/Ls/Mount などを受け付ける（[4](#4-debugger--smfplayertask-制御)、[design_smf_playback.md](design_smf_playback.md#3-コマンドと状態の公開)）。どちらも同じ `SmfPlayer::Request*()` を使う |
 | LCDへの通知 | 再生開始・曲名確定・終了・SDカードアクセスのエラーを、`InfoScreen::NotifyPlay` / `NotifyStop` / `NotifyError` でLCDのステータス行に通知する（`BUILD_I2C_DISPLAY=ON`時。[design_display_menu.md](../display/design_display_menu.md#71-演奏状態の表示)） |
 
@@ -287,7 +287,7 @@ public:
   - End of Track（`FF 2F 00`）: `EndOfTrack` を返す。全トラックが終端に達したら以降は `EndOfFile`
   - Sequence/Track Name（`FF 03`）: `TrackName` として返す。Format 0/1の先頭トラックでは曲名として使われることが多い。バイト列は内部バッファ上限（32バイト）を超える分を切り詰めて返す（超過分は読み捨てる）
   - それ以外のメタイベント（Text/Copyright/Instrument Name/Lyric/Marker/Cue Point等）は読み飛ばす
-- SysExイベント（`F0`/`F7` で開始するSMF内SysExイベント）は `SysEx` として返す。バイト列は変更せずそのまま返し、意味解釈（`MidiSysEx::Classify()`）はSmfPlayerTaskが `MidiStreamAssembler::PushByte()` へ渡した先に委ねる
+- SysExイベント（`F0`/`F7` で開始するSMF内SysExイベント）は `SysEx` として返す。バイト列は変更せずそのまま返し、意味解釈（`MidiSysEx::Classify()`）はSmfPlayerTaskが `MidiStreamAssembler::PushByte()` へ渡した先に委ねる。内部バッファ上限（`kMaxPendingEventBytes`、32バイト）を超えるSysExは返さずに読み飛ばす。独自拡張SysExは、上限以下でもSmfPlayerTaskのsinkが無視する
 - `ChannelMessage`/`SysEx` のバイト列はSMFのバイト列をそのまま渡すだけで、MIDIバイト列としての意味解釈はしない。Single Parse Ruleの趣旨（[design_midi_pipeline.md](../architecture/design_midi_pipeline.md)）どおり、意味解釈は既存の `MidiParser`/`MidiController` に一本化する
 
 **`delta_ticks`の基準**: トラックマージ後は「直前に`NextEvent()`が返したイベント（グローバルタイムライン上の直前）」からの経過tickとする。トラック自身の直前イベントからの経過tickではない。SmfPlayerTaskは`NextEvent()`が返す`delta_ticks`をそのまま実時間待機に変換すればよく、待機時間の計算にトラックをまたいだ調整を持ち込まずに済む。

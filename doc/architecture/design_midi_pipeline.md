@@ -49,7 +49,7 @@ MIDI メッセージを受信してから Core1 の `MidiProcessor` に渡すま
 | 未対応 Channel Voice | Aftertouch、CC#74 等 | Drop | なし |
 | Channel Mode | CC#120, #121, #123 | パース → Forward | `gMidiQueue`（`timestamp_us` 付与） |
 | SysEx 標準リセット | GM_SYSTEM_ON / XG_RESET / GS_RESET | `MidiControlEvent::Reset` に変換 | `gMidiControlQueue` |
-| SysEx 独自拡張 | `F0 7D 46 4D <cmd>…F7` | `Debugger::HandleSysEx` | Reset / dump / stats 等は `gMidiControlQueue` |
+| SysEx 独自拡張 | `F0 7D 46 4D <cmd>…F7` | USB: CSM ユーザーバンクの登録・消去、SMF: Drop | なし |
 | SysEx その他 | 上記以外 | Drop | なし |
 | System Reset | 0xFF | `MidiControlEvent::Reset` に変換 | `gMidiControlQueue` |
 | System Realtime | 0xF8–0xFE | Drop | なし |
@@ -169,7 +169,7 @@ constexpr bool IsSupportedMidiEvent(const MidiEvent& event);
 enum class MidiSysExKind : uint8_t {
     Drop,
     ProfileReset,
-    VendorDebug,
+    Vendor,
 };
 
 namespace MidiSysEx {
@@ -180,7 +180,7 @@ class IMidiStreamSink {
 public:
     virtual void OnMidiEvent(const MidiEvent& event) = 0;
     virtual void OnProfileReset() = 0;
-    virtual void OnVendorSysEx(const uint8_t* raw, uint16_t len) = 0;
+    virtual void OnVendorSysEx(uint8_t cmd, const uint8_t* payload, uint16_t len) = 0;
 };
 
 class MidiStreamAssembler {
@@ -196,7 +196,7 @@ public:
 
 UsbMidiTask（`src/app/usb_midi_task.cpp`）は `tud_midi_n_stream_read` で最大 32 バイトのチャンクを一度に読み出し、バイトストリームを 1 バイトずつ `MidiStreamAssembler::PushByte()`（`src/midi/MidiStreamAssembler.h/.cpp`）でアセンブルする。これにより Running Status、SysEx の途中分割受信、長い SysEx（最大 256 バイト）を正しく処理できる。
 
-`MidiStreamAssembler` は pico-sdk / FreeRTOS に依存しない（AGENTS.md の `midi/` レイヤ制約）。確定したイベント/SysEx は `IMidiStreamSink` インターフェース経由で通知し、IPC キュー送信・`Debugger::HandleSysEx` 呼び出し・タイムスタンプ付与など副作用を伴う処理は、実装（`UsbMidiTask` 内の `UsbMidiStreamSink`）側に閉じる。
+`MidiStreamAssembler` は pico-sdk / FreeRTOS に依存しない（AGENTS.md の `midi/` レイヤ制約）。確定したイベント/SysEx は `IMidiStreamSink` インターフェース経由で通知し、IPC キュー送信・CSM ユーザーバンクへの書き込み・タイムスタンプ付与など副作用を伴う処理は、app 層の実装側に閉じる。演奏イベントとリセットの送信は USB と SMF で同じなので、共通の基底クラス `MidiIpcStreamSink` に置く。独自拡張 SysEx の扱いだけが異なる。
 
 `PushByte()` のバイト処理規則:
 
@@ -222,7 +222,7 @@ flowchart TD
 
     H["SysEx 完成"] --> I{"MidiSysEx::Classify"}
     I -- ProfileReset --> J["sink.OnProfileReset →<br>MidiControlEvent::Reset →<br>gMidiControlQueue"]
-    I -- VendorDebug --> L["sink.OnVendorSysEx →<br>Debugger::HandleSysEx"]
+    I -- Vendor --> L["sink.OnVendorSysEx →<br>CSM ユーザーバンク"]
     I -- Drop --> G
 
     R["System Reset (0xFF)"] --> J
@@ -271,7 +271,9 @@ F0 7D 46 4D <cmd> <payload...> F7
 
 処理規則:
 
-- 生バイト列は Core0 の `Debugger::HandleSysEx` で処理する。Reset / dump / stats 等に変換した場合のみ `gMidiControlQueue` へ投入する
+- `midi/` はヘッダと終端だけを確かめ、`cmd` とその後のバイト列（`F7` を除く）を `sink.OnVendorSysEx()` に渡す。`cmd` の意味は解釈しない
+- USB から受けたものは CSM ユーザーバンクの登録・消去として処理する。メッセージは [spec_csm_sysex.md](../synth/spec_csm_sysex.md)、受信後の処理は [design_csm_user_bank.md](../synth/design_csm_user_bank.md)
+- SMF から受けたものは無視する
 - 最大長制限あり（256 バイト、`kMaxSysExLength`）
 - F7 欠落などの異常フレームは破棄
 
@@ -316,5 +318,5 @@ F0 7D 46 4D <cmd> <payload...> F7
 - System Reset (0xFF) 以外の Realtime メッセージが `gMidiQueue` / `gMidiControlQueue` へ投入されない
 - 未対応 CC / Channel Mode / Aftertouch は Core0 で Drop される
 - Queue Full 時はイベント種別を問わず Drop + `MidiIpcStats` カウンタ更新
-- 独自拡張 SysEx の生バイト列は Core0 の `Debugger::HandleSysEx()` で処理される。Reset / dump / stats 等は `gMidiControlQueue` 経由で Core1 が実行する
+- 独自拡張 SysEx は Core0 で処理を終え、Core1 へイベントを送らない
 - `gMidiControlQueue` が満杯でも Reset は `gPendingReset` フォールバックで失われず、MIDI イベント処理後に実行される

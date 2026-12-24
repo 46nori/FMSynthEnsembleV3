@@ -159,41 +159,6 @@ void Debugger::SendCommand(DebugCommandId id, uint8_t value) {
     }
 }
 
-//
-// Handle SysEx message received from USB MIDI and execute corresponding debug command.
-//
-namespace {
-// Vendor unique SysEx command
-constexpr uint8_t DEBUGGER_MIDI_RESET   = 0x01;
-constexpr uint8_t DEBUGGER_DUMP_CHANNEL = 0x02;
-constexpr uint8_t DEBUGGER_DUMP_VOICE   = 0x03;
-constexpr uint8_t DEBUGGER_STATS        = 0x04;
-}  // namespace
-
-void Debugger::HandleSysEx(const uint8_t* raw, uint16_t len) {
-    // Header match (F0 7D 46 4D ... F7) and len>=6 are guaranteed by the
-    // caller via MidiSysEx::Classify(); not re-checked here.
-    const uint8_t cmd = raw[4];
-    switch (cmd) {
-    case DEBUGGER_MIDI_RESET:
-        SendCommand(DebugCommandId::MidiReset, 0);
-        break;
-    case DEBUGGER_DUMP_CHANNEL: {
-        const uint8_t ch = (len >= 7) ? raw[5] : 0xff;
-        SendCommand(DebugCommandId::DumpChannel, ch);
-        break;
-    }
-    case DEBUGGER_DUMP_VOICE:
-        SendCommand(DebugCommandId::DumpVoice, 0);
-        break;
-    case DEBUGGER_STATS:
-        SendCommand(DebugCommandId::Stats, 0);
-        break;
-    default:
-        break;
-    }
-}
-
 void Debugger::PrintMidiStats(const std::array<MidiChannel*, MIDI_CHANNELS>& channels) {
     const MidiIpcStats midiIpcStats = MidiIpcGetStats();
     std::printf("\nVoice allocation failure: %d\n", VoiceAllocator::GetInstance().GetFailedCount());
