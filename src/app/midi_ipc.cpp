@@ -209,3 +209,4 @@ volatile uint16_t gPanelChannelBitmap = 0xffff;
 volatile uint16_t gLastNoteOnBitmap = 0;
 volatile uint32_t gResetPulseSeq = 0;
 std::atomic<bool> gPendingReset{false};
+std::atomic<uint32_t> gToneBankUnloadSeq{0};

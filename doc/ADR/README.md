@@ -16,6 +16,7 @@
 | [0008](0008-voice-dat-frame-period-10ms.md) | VOICE.dat をフレーム周期 10ms、ピッチ軌跡の補正ありで生成する | 採用 |
 | [0009](0009-csm-user-bank-block-pool.md) | CSM のユーザーデータを固定長ブロックに置き、登録表でバンクに割り当てる | 採用 |
 | [0010](0010-csm-bank-msb.md) | CSM の Bank Select MSB を 125 にする | 採用 |
+| [0011](0011-fm-tone-bank.md) | FM 音色を SD カードの WOPN ファイルから読み込み、バンクとして選ぶ | 採用 |
 
 ## 書き方
 

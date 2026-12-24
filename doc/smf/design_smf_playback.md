@@ -62,7 +62,7 @@ flowchart LR
 
     Menu -- "SmfPlayer::Request*" --> player
     Dbg -- "SmfPlayer::Request*" --> player
-    player -- "PlaybackStatus" --> Menu
+    player -- "SmfPlayer::Status" --> Menu
     Runner --> Plat
     Runner -- "次の曲は?" --> Seq
 ```
@@ -91,11 +91,13 @@ flowchart LR
 | `SetPlaybackMode` | Single / Continuous | 再生モードを設定する |
 | `SetTempoScale` | 倍率（%、50〜200） | 再生中の曲のテンポ倍率を設定する（[6.4](#64-テンポ倍率)）。範囲外は無視する |
 | `SetDefaultTempoScale` | 倍率（%、50〜200） | 曲の開始時に読み込むテンポ倍率（既定倍率）を設定する。範囲外は無視する |
+| `SelectToneSet` | 位置（0は内蔵） | 音色セットを切り替える。再生中の SMF は読み込み後に続きから再生する（[design_tone_bank.md](../synth/design_tone_bank.md#3-音色セットの選択と読み込み)） |
+| `ToneList` | なし | 音色セットの一覧を出力する |
 | `Ls` / `Mount` | なし | 従来どおり |
 
 `SetRepeat`・`SetShuffle`・`SetPlaybackMode`・`SetDefaultTempoScale`はグローバル設定で、セッションの有無に関わらず保持する。電源投入時は Repeat=Off、Shuffle=Off、PlaybackMode=Single、既定倍率=100% とし、永続化はしない。
 
-Debugger からは`play <n>`（Play）、`pl <n>`（PlayPlaylist）、`stop`/`pause`/`resume`/`next`/`prev`、`repeat <0-2>`、`shuffle <0|1>`、`playmode <0|1>`（0=Single、1=Continuous）で同じコマンドを送れる。
+Debugger からは`play <n>`（Play）、`pl <n>`（PlayPlaylist）、`stop`/`pause`/`resume`/`next`/`prev`、`repeat <0-2>`、`shuffle <0|1>`、`playmode <0|1>`（0=Single、1=Continuous）、`tones`（ToneList）、`tone <n>`（SelectToneSet）で同じコマンドを送れる。
 
 ### 3.2 コマンドキュー
 
@@ -103,7 +105,7 @@ Debugger からは`play <n>`（Play）、`pl <n>`（PlayPlaylist）、`stop`/`pa
 
 ### 3.3 状態スナップショット
 
-UI は`SmfPlayer::GetStatus()`で、次の内容を持つ`PlaybackStatus`を読む。`SmfPlayerTask`が状態を変えるたびに、クリティカルセクションで保護された1つの構造体を更新し、読み出しは同じ保護のもとでコピーする。
+UI は`SmfPlayer::GetStatus()`で、次の内容を持つ`SmfPlayer::Status`を読む。`SmfPlayerTask`が状態を変えるたびに、クリティカルセクションで保護された1つの構造体を更新し、読み出しは同じ保護のもとでコピーする。
 
 | フィールド | 内容 |
 |---|---|
@@ -117,6 +119,7 @@ UI は`SmfPlayer::GetStatus()`で、次の内容を持つ`PlaybackStatus`を読�
 | `tempo_scale_percent` | 再生中の曲のテンポ倍率（%） |
 | `default_tempo_scale_percent` | 既定倍率（%、セッションの有無に関わらず有効） |
 | `track_serial` | 曲を開始するたびに進む通し番号。UIが既定倍率の読み込みを検知するのに使う |
+| `tone_set` | 使用中の音色セット（0は内蔵、1以上は`tone`フォルダ内の位置。セッションの有無に関わらず有効） |
 
 ## 4. 再生範囲
 
@@ -295,6 +298,7 @@ flowchart TD
     Home --> PlaySmf["Play SMF<br/>全曲の一覧 (範囲=All)"]
     Home --> Playlist["Playlist<br/>playlist フォルダの一覧 (範囲=Playlist)"]
     Home --> PlayOptions["Play Options<br/>Repeat / Shuffle / Playback Mode / Tempo"]
+    Home --> ToneSet["Tone Set<br/>音色セットの選択"]
     Home --> Settings["Settings<br/>LED Mode / System Info"]
     PlaySmf -- "曲をPUSH" --> Transport["Transport"]
     Playlist -- "曲をPUSH" --> Transport
@@ -307,9 +311,10 @@ flowchart TD
 | **Playlist** | `playlist`フォルダ内のファイルを名前昇順で1行ずつ並べる。曲をPUSHすると`PlayPlaylist(位置)`で再生を始め、Transport 画面へ移る。フォルダが無い、または空なら`(no files)`を表示する |
 | **Now Playing** | 再生中（`Playing`/`Paused`）なら Transport 画面へ直接移る。`Idle` のときは何もしない |
 | **Play Options** | `Repeat`・`Shuffle`・`Playback`・`Tempo`（再生制御の設定） |
+| **Tone Set** | 音色セットの選択（[design_display_menu.md](../display/design_display_menu.md#72-初期メニュー構成)） |
 | **Settings** | `LED Mode`・`System Info`（機器設定） |
 
-Home は5項目で、先頭3行が表示され、DOWNで Play Options / Settings に届く。
+Home は6項目で、先頭3行が表示され、DOWNで Play Options / Tone Set / Settings に届く。
 
 一覧と Transport 画面の間には、次の約束を置く。
 

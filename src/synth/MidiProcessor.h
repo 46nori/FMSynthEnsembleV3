@@ -49,6 +49,13 @@ public:
      */
     void Reset();
 
+    /**
+     * @brief 発音を止めて、読み込んだ音色バンクを捨てる
+     * @details チャンネルの Bank と Program は変えない。コントローラは、発音の停止で Hold1 が解除される以外は変えない。
+     *          戻った後は、次の読み込みまで内蔵の音色で発音する
+     */
+    void UnloadToneBank();
+
     /** @brief チャンネル有効ビットマップ (bit=1: 有効) */
     uint16_t GetChannelEnableBits() const {
         return channel_enable_bits;

@@ -194,5 +194,11 @@ public:
      */
     virtual void RefreshVolume() {}
 
+    /**
+     * @brief 読み込んだ音色への参照を手放す
+     * @details 音色バンクを捨てる前に呼ぶ。発音は止めておくこと。音色を持たない Voice は何もしない
+     */
+    virtual void DetachTone() {}
+
     virtual void dump();
 };

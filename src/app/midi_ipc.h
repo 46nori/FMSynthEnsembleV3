@@ -32,6 +32,9 @@ extern volatile uint32_t gResetPulseSeq;
 // MidiEngineTask がキューをドレインした後に確認してクリアする。
 extern std::atomic<bool> gPendingReset;
 
+// MidiEngineTask が ToneBankUnload を処理するたびに +1 する。要求側はこの変化で完了を知る
+extern std::atomic<uint32_t> gToneBankUnloadSeq;
+
 #if ENABLE_MIDI_TIMING_STATS
 constexpr size_t kMidiTimingOutlierCount = 8;
 

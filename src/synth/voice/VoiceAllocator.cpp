@@ -104,6 +104,12 @@ void VoiceAllocator::Reset() {
     }
 }
 
+void VoiceAllocator::DetachTones() {
+    for (auto& voice : voice_pool) {
+        voice->DetachTone();
+    }
+}
+
 //
 // For debug
 //

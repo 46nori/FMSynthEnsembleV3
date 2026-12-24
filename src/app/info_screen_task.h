@@ -60,4 +60,10 @@ void NotifyStop();
  */
 void NotifyError(const char* message);
 
+/**
+ * @brief 操作の結果などの短いメッセージをステータス行に表示する
+ * @details 表示のしかたは NotifyError() と同じ
+ */
+void NotifyMessage(const char* message);
+
 }  // namespace InfoScreen

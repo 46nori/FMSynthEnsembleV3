@@ -5,6 +5,8 @@ add_library(fm STATIC
     YM2203.cpp
     YM2608.cpp
     YMF288.cpp
+    tone/FmTone.cpp
+    tone/WopnReader.cpp
 )
 
 target_include_directories(fm PUBLIC ${CMAKE_CURRENT_LIST_DIR})

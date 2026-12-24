@@ -43,9 +43,9 @@ public:
     int GetModuleId() override;
 
     /**
-     * @brief MIDI Program(音色)のセット
-     * @param no MIDI Program No. (0-127)
-     * @details 現在のProgram値から更新された場合に限り、音色パラメータをセットする
+     * @brief MIDI Bank/Program(音色)のセット
+     * @param no MIDI Bank/Program No.
+     * @details 引き当てた音色が前回と違う場合に限り、音色パラメータをセットする
      */
     void SetProgram(int32_t no) override;
 
@@ -62,6 +62,12 @@ public:
      * @details TL TrimのON/OFF切替時などに使用する
      */
     void RefreshVolume() override;
+
+    /**
+     * @brief 読み込んだ音色への参照を手放す
+     * @details レジスタは書かず、次の SetProgram() で必ず書き直す。余韻の途中で書き換えないためである
+     */
+    void DetachTone() override;
 
     /**
      * @brief Note On
@@ -126,4 +132,6 @@ public:
 private:
     int16_t  last_fm_vib_cents_;    // allow_vib_dedup 用（INT16_MIN=未設定）
     int16_t  last_fm_trem_atten_;   // SetVolume の dedup 用（INT16_MIN=未設定）
+    const FmTone* tone_;            // レジスタに書いた音色（nullptr=未設定）
+    bool          tone_stale_;      // レジスタの内容が tone_ と違うので、書き直しが要る
 };

@@ -11,8 +11,6 @@
 // In opn_piolib C API calls, `::` is used to distinguish them from OpnBase members.
 
 #if ENABLE_FM_TL_TRIM
-#include "tone/fm_tl_trim.inc"
-
 static volatile bool s_fm_tl_trim_enabled = true;
 #endif
 
@@ -60,12 +58,8 @@ void OpnBase::fm_set_algorithm(uint8_t ch, uint8_t fb, uint8_t alg) {
     ::write_reg(dev, 0xb0 + ch, a1, (fb & 7) << 3 | alg & 0x07);
 }
 
-void OpnBase::fm_set_tone(uint8_t ch, int no) {
-    const int tone_count = static_cast<int>(sizeof(fm_tone_table) / sizeof(fm_tone_table[0]));
-    if (no < 0 || no >= tone_count) {
-        no = 0;
-    }
-    fm_set_tone(ch, &fm_tone_table[no][0]);
+void OpnBase::fm_set_tone(uint8_t ch, const FmTone& tone) {
+    fm_set_tone(ch, tone.regs);
 }
 
 void OpnBase::fm_set_tone(uint8_t ch, const uint8_t* tone) {
@@ -76,7 +70,7 @@ void OpnBase::fm_set_tone(uint8_t ch, const uint8_t* tone) {
     }
     int i;
     uint8_t adrs = 0x30 + ch;
-    for (i = 0; i < sizeof(fm_tone_table[0]) - 1; i++) {
+    for (i = 0; i < FM_TONE_REG_BYTES - 1; i++) {
         ::write_reg(dev, adrs, a1, tone[i]);
         adrs += 4;
     }
@@ -171,20 +165,15 @@ void OpnBase::SetTLTrimEnabled(bool enabled) {
 }
 #endif
 
-void OpnBase::fm_set_volume(uint8_t ch, uint8_t no, uint8_t vl) {
-    const auto tone_count = sizeof(fm_tone_table) / sizeof(fm_tone_table[0]);
-    if (no >= tone_count) {
-        return;
-    }
-
-    const uint8_t* tone = &fm_tone_table[no][0];
+void OpnBase::fm_set_volume(uint8_t ch, const FmTone& voice_tone, uint8_t vl) {
+    const uint8_t* tone = voice_tone.regs;
 #if ENABLE_FM_TL_TRIM
-    const int8_t tl_trim = IsTLTrimEnabled() ? fm_tl_trim[no] : 0;
+    const int8_t tl_trim = IsTLTrimEnabled() ? voice_tone.tl_trim : 0;
 #else
     const int8_t tl_trim = 0;
 #endif
     const auto set_carrier_level = [&](uint8_t op) {
-        // tone_table.inc stores TL in register write order: S1, S3, S2, S4.
+        // FmTone stores TL in register write order: S1, S3, S2, S4.
         static constexpr uint8_t tl_index[4] = {4, 6, 5, 7};
         const int16_t tl = static_cast<int16_t>(tone[tl_index[op & 3]] & 0x7f) + vl + tl_trim;
         fm_set_total_level(ch, op, static_cast<uint8_t>(tl < 0 ? 0 : (tl > 0x7f ? 0x7f : tl)));

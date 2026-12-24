@@ -68,6 +68,7 @@ classDiagram
         DebugVibratoOverride
         DebugTlTrim
         RhythmLevelOffset
+        ToneBankUnload
     }
 
     class MidiControlEvent {

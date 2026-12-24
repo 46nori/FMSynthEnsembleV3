@@ -183,7 +183,7 @@ void NoteVoice::SetVolume(int vol, int16_t trem_atten) {
         static_cast<int32_t>(opn_attenuation[vol]) + trem_atten;
     const uint8_t clamped = static_cast<uint8_t>(
         combined < 0 ? 0 : (combined > 127 ? 127 : combined));
-    module.fm_set_volume(fm_ch, bk_program, clamped);
+    module.fm_set_volume(fm_ch, *tone_, clamped);
     volume = vol;
     last_fm_trem_atten_ = trem_atten;
 }

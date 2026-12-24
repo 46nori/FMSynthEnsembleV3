@@ -2,7 +2,7 @@
 
 [Wohlstand/libOPNMIDI](https://github.com/Wohlstand/libOPNMIDI) 同梱の [`fm_banks/fmmidi.wopn`](https://github.com/Wohlstand/libOPNMIDI/tree/master/fm_banks) から、General MIDI Level 1 相当の `tone_table.inc` を生成する。
 
-入力ファイル（WOPN 形式）の FM 音色データを、本システム用の 29 バイト配列 `fm_tone_table[][29]` に変換して書き出す。
+入力ファイル（WOPN 形式）の FM 音色データを、本システム用の 配列 `fm_tone_table[]`（ノートオフセットと 29 バイトのレジスタ値）に変換して書き出す。
 
 ## 構成
 
@@ -13,7 +13,7 @@ tools/gen_tone_table/          ← ここで作業・実行
 
 ../../extern/libOPNMIDI/       入力（clone 先、git 管理外）
 ../../src/drivers/fm/tone/
-  tone_table.inc               出力
+  tone_table.inc               出力（音色とノートオフセット）
 ```
 
 ## 使い方
@@ -42,7 +42,7 @@ python3 generate_tone_table.py
 
 ## Tone Table のフォーマット
 
-1 プログラム = 29 バイト（OPN レジスタ値）
+1 プログラム = ノートオフセット（半音、WOPN の値のまま）と、29 バイトの OPN レジスタ値。レジスタ値の並びは次のとおり。
 
 | オフセット | レジスタ | 内容 |
 |-----------|---------|------|

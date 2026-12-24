@@ -50,6 +50,7 @@ struct Status {
     uint16_t tempo_scale_percent = kTempoScaleDefaultPercent;  ///< 再生中の曲のテンポ倍率（%）
     uint16_t default_tempo_scale_percent = kTempoScaleDefaultPercent;  ///< 曲開始時に読み込む倍率（%）
     uint16_t track_serial = 0;         ///< 曲を開始するたびに進む通し番号（倍率の読み込み検知用）
+    uint16_t tone_set = 0;             ///< 使用中の音色セット。0は内蔵、1以上はtoneフォルダ内の位置
 };
 
 /**
@@ -71,6 +72,8 @@ void RequestSetTempoScale(uint16_t percent);  // 再生中の曲のみに効く�
 void RequestSetDefaultTempoScale(uint16_t percent);  // 次に開始する曲から効く。範囲外は無視する
 void RequestLs();
 void RequestMount();  // SDカード抜き挿し後の手動復帰用
+void RequestSelectToneSet(uint16_t position);  // 0は内蔵の音色。発音は止まり、SMFは読み込み後に続きから再生する
+void RequestToneList();
 
 /**
  * @brief 再生状態のスナップショットを取得する

@@ -51,6 +51,7 @@ enum class MidiControlType : uint8_t {
     DebugVibratoOverride,
     DebugTlTrim,
     RhythmLevelOffset,
+    ToneBankUnload,  // 発音を止めて、読み込んだ音色バンクを捨てる
 };
 
 struct MidiControlEvent {

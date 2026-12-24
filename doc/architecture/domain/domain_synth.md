@@ -16,6 +16,7 @@ classDiagram
         +SetChannelEnable(bits)
         +GetChannelEnableBits() uint16_t
         +Reset()
+        +UnloadToneBank()
     }
 
     class MidiFactory {
@@ -111,6 +112,7 @@ classDiagram
         +SetPan(lr)*
         +SetProgram(no)*
         +SetVolume(vol)*
+        +DetachTone()
         +GetModuleId() int*
         +RefreshVolume()
     }
@@ -118,8 +120,19 @@ classDiagram
     class NoteVoice {
         -module : OpnBase&
         -fm_ch : uint8_t
+        -tone_ : const FmTone*
+        -tone_stale_ : bool
         +NoteOn(...)
         +ApplyPitch(fx, vib_cents)
+    }
+
+    class ToneBank {
+        <<singleton>>
+        +GetInstance() ToneBank$
+        +Loaded() bool
+        +BeginLoad() / Feed(byte) / EndLoad() bool
+        +Resolve(msb, lsb, program) FmTone*
+        +Unload()
     }
 
     class CsmVoice {
@@ -178,6 +191,7 @@ classDiagram
         +AddVoice(voice)
         +AddReclaimTarget(channel, target)
         +AllocateVoice(channel, mid, type) Voice*
+        +DetachTones()
         +Reset()
     }
 
@@ -193,6 +207,7 @@ classDiagram
     VoiceAllocator o-- Voice : owns
     VoiceAllocator --> IVoiceReclaimable : cross-channel reclaim
     NoteVoice --> OpnBase : fm_set_*
+    NoteVoice --> ToneBank : Resolve
     CsmVoice --> OpnBase : CH3 / Timer B
     CsmVoice --> ICsmEventSink : Start/Stop（app層が実装）
     CsmVoice --> CsmPhrase : 再生
@@ -210,6 +225,7 @@ classDiagram
 | `NoteChannel` | `channel/NoteChannel.h/cpp` | メロディ発音、Voice キュー、ソフトウェア LFO |
 | `RhythmChannel` | `channel/RhythmChannel.h/cpp` | ch10 リズム。Voice を使わずチップを直接操作 |
 | `Voice` / `NoteVoice` / `CsmVoice` | `voice/` | 発音単位の抽象と FM / CSM 実装 |
+| `ToneBank` | `tone/ToneBank.h/cpp` | Bank / Program から FM 音色を選ぶ（[design_tone_bank.md](../../synth/design_tone_bank.md)）。`NoteChannel` は無音かどうかを `Resolve()` で調べる |
 | `ICsmEventSink` | `voice/ICsmEventSink.h` | CSM Start/Stop 送信先インターフェース（実体は app 層の `CsmEventSink`、[design_csm_frame.md](../../synth/design_csm_frame.md)） |
 | `CsmPhrase` | `voice/csm/CsmPhrase.h` | CSM の再生条件とフレームを読むインターフェース |
 | `BuiltinCsmPhrase` | `voice/csm/BuiltinCsmPhrases.h/cpp` | 内蔵の音素片（`VOICE.dat` の区間）。`GetBuiltinCsmPhrase(note)` で選ぶ |

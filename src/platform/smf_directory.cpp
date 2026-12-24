@@ -44,32 +44,32 @@ bool IndicatesCardNotReady(FRESULT fr) {
     return fr == FR_DISK_ERR || fr == FR_NOT_READY;
 }
 
-bool HasSmfExtension(const char* name) {
+// 拡張子extで終わるか。ASCIIの大文字小文字は区別しない。extは小文字で渡す
+bool HasExtension(const char* name, const char* ext) {
     const size_t len = std::strlen(name);
-    const char* candidates[] = {".mid", ".midi", ".smf"};
-    for (const char* ext : candidates) {
-        const size_t elen = std::strlen(ext);
-        if (len < elen) {
-            continue;
+    const size_t elen = std::strlen(ext);
+    if (len < elen) {
+        return false;
+    }
+    const char* tail = name + (len - elen);
+    for (size_t i = 0; i < elen; ++i) {
+        char a = tail[i];
+        if (a >= 'A' && a <= 'Z') {
+            a = static_cast<char>(a - 'A' + 'a');
         }
-        const char* tail = name + (len - elen);
-        bool match = true;
-        for (size_t i = 0; i < elen; ++i) {
-            char a = tail[i];
-            char b = ext[i];
-            if (a >= 'A' && a <= 'Z') {
-                a = static_cast<char>(a - 'A' + 'a');
-            }
-            if (a != b) {
-                match = false;
-                break;
-            }
-        }
-        if (match) {
-            return true;
+        if (a != ext[i]) {
+            return false;
         }
     }
-    return false;
+    return true;
+}
+
+bool HasSmfExtension(const char* name) {
+    return HasExtension(name, ".mid") || HasExtension(name, ".midi") || HasExtension(name, ".smf");
+}
+
+bool HasWopnExtension(const char* name) {
+    return HasExtension(name, ".wopn");
 }
 
 // dir_path配下を走査する。visitorがfalseを返したら*stopをtrueにして呼び出し元へ伝える。
@@ -130,7 +130,7 @@ bool VisitDirectory(const char* dir_path, SmfFileVisitor visitor, void* context,
     return success;
 }
 
-// Playlist用の作業表。名前昇順に並べたファイル名を保持する
+// Playlistと音色ファイルの一覧で使う作業表。名前昇順に並べたファイル名を保持する
 constexpr const char* kPlaylistDirectory = "0:/playlist";
 char g_playlist_names[kPlaylistMaxFiles][kPlaylistNameMax + 1];
 DIR g_playlist_dir;
@@ -200,15 +200,19 @@ bool ForEachSmfFile(SmfFileVisitor visitor, void* context) {
     return VisitDirectory("0:", visitor, context, 0, &stop);
 }
 
-bool ForEachPlaylistFile(SmfFileVisitor visitor, void* context) {
-    FRESULT fr = f_opendir(&g_playlist_dir, kPlaylistDirectory);
+namespace {
+
+// directory直下のacceptを満たすファイルを、名前の昇順で訪問する
+bool ForEachSortedFile(const char* directory, bool (*accept)(const char*), SmfFileVisitor visitor,
+                       void* context) {
+    FRESULT fr = f_opendir(&g_playlist_dir, directory);
     if (fr != FR_OK) {
         // フォルダが無い(FR_NO_PATH等)場合は再マウントしても変わらない。
         // カード未準備のときだけ、ForEachSmfFileと同様に1度だけ再マウントを試みる
         if (!IndicatesCardNotReady(fr) || !RemountSdCard()) {
             return false;
         }
-        fr = f_opendir(&g_playlist_dir, kPlaylistDirectory);
+        fr = f_opendir(&g_playlist_dir, directory);
         if (fr != FR_OK) {
             return false;
         }
@@ -226,7 +230,7 @@ bool ForEachPlaylistFile(SmfFileVisitor visitor, void* context) {
             break;
         }
         if ((g_playlist_fno.fattrib & AM_DIR) || IsAppleDoubleFile(g_playlist_fno.fname) ||
-            !HasSmfExtension(g_playlist_fno.fname) ||
+            !accept(g_playlist_fno.fname) ||
             std::strlen(g_playlist_fno.fname) > static_cast<size_t>(kPlaylistNameMax)) {
             continue;
         }
@@ -241,7 +245,7 @@ bool ForEachPlaylistFile(SmfFileVisitor visitor, void* context) {
 
     for (int i = 0; i < count; ++i) {
         const int n = std::snprintf(g_playlist_path, kMaxPathLength, "%s/%s",
-                                    kPlaylistDirectory, g_playlist_names[i]);
+                                    directory, g_playlist_names[i]);
         if (n <= 0 || static_cast<size_t>(n) >= kMaxPathLength) {
             continue;
         }
@@ -250,6 +254,16 @@ bool ForEachPlaylistFile(SmfFileVisitor visitor, void* context) {
         }
     }
     return true;
+}
+
+}  // namespace
+
+bool ForEachPlaylistFile(SmfFileVisitor visitor, void* context) {
+    return ForEachSortedFile(kPlaylistDirectory, HasSmfExtension, visitor, context);
+}
+
+bool ForEachToneFile(SmfFileVisitor visitor, void* context) {
+    return ForEachSortedFile("0:/tone", HasWopnExtension, visitor, context);
 }
 
 }  // namespace Platform

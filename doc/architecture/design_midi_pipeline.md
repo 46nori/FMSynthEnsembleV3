@@ -205,7 +205,7 @@ UsbMidiTask（`src/app/usb_midi_task.cpp`）は `tud_midi_n_stream_read` で最�
 | System Reset (0xFF) | Running Status と SysEx 受信状態を破棄し `sink.OnProfileReset()` を呼ぶ（SysEx 受信中でも同様） |
 | Realtime (0xF8–0xFE) | 即 Drop（Running Status に影響しない） |
 | SysEx 開始 (0xF0) | SysEx 蓄積モードに入り Running Status をクリア |
-| SysEx 終了 (0xF7) | SysEx 蓄積完了 → `handle_complete_sysex()` 呼び出し |
+| SysEx 終了 (0xF7) | SysEx 蓄積完了 → `HandleCompleteSysEx()` 呼び出し |
 | **SysEx 受信中** の非リアルタイムステータス (0x80–0xF6) | SysEx を暗黙終了（バッファ破棄）し、受信バイトを新規メッセージの先頭として処理（MIDI 1.0 仕様準拠） |
 | その他 System (0xF1–0xF6) | Running Status クリア |
 | Channel Status (0x80–0xEF) | Running Status に保存、メッセージ長を設定 |

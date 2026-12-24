@@ -202,6 +202,7 @@ class WopnInstrument:
     bank_index: int
     is_percussion: bool
     chip_type: int
+    note_offset: int = 0
     fbalg: int = 0
     lfosens: int = 0
     ops: list[WopnOperator] = field(default_factory=lambda: [WopnOperator() for _ in range(4)])
@@ -274,6 +275,7 @@ def parse_wopn(path: Path) -> list[WopnInstrument]:
                     bank_index=bank_index,
                     is_percussion=is_percussion,
                     chip_type=chip_type,
+                    note_offset=struct.unpack_from(">h", chunk, 32)[0],
                     fbalg=chunk[35],
                     lfosens=chunk[36],
                 )
@@ -333,7 +335,7 @@ def wopn_to_tone(inst: WopnInstrument) -> list[int]:
 def format_file_header() -> str:
     lines = [
         "// FM tone parameter table (General MIDI Level 1, 128 programs)",
-        "// Program Change N -> fm_tone_table[N] (29-byte OPN register values per program)",
+        "// Program Change N -> fm_tone_table[N] (note offset and 29-byte OPN register values)",
         "//",
         "// Instrument data provenance:",
         "//   (1) fmmidi — hardcoded GM instruments in program.h",
@@ -350,7 +352,7 @@ def format_file_header() -> str:
     ]
     for line in FMMIDI_BSD3_LICENSE_LINES:
         lines.append("//" if line == "" else f"// {line}")
-    lines.append("static constexpr uint8_t fm_tone_table[][29] = {")
+    lines.append("static constexpr FmToneSource fm_tone_table[] = {")
     return "\n".join(lines)
 
 
@@ -358,6 +360,8 @@ def format_tone(no: int, gm_name: str, inst: WopnInstrument, tone: list[int]) ->
     lines = [
         f"    {{// No.{no} GM:{gm_name}",
         f"        // source: libOPNMIDI/{inst.source_label}",
+        f"        {inst.note_offset}, // note offset (semitones)",
+        "        {",
     ]
     groups = [
         ("0x30 DT_MULTI", tone[0:4]),
@@ -370,8 +374,9 @@ def format_tone(no: int, gm_name: str, inst: WopnInstrument, tone: list[int]) ->
     ]
     for label, values in groups:
         hex_values = ", ".join(f"0x{v:02x}" for v in values)
-        lines.append(f"        {hex_values}, // {label}")
-    lines.append(f"        0x{tone[28]:02x}                    // 0xb0 FB_CONNECT")
+        lines.append(f"            {hex_values}, // {label}")
+    lines.append(f"            0x{tone[28]:02x}                    // 0xb0 FB_CONNECT")
+    lines.append("        },")
     lines.append("    },")
     return "\n".join(lines)
 

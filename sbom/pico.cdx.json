@@ -1965,6 +1965,10 @@
           {
             "location": "libg.a",
             "additionalContext": "archive"
+          },
+          {
+            "location": "libm.a",
+            "additionalContext": "archive"
           }
         ]
       }

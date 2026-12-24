@@ -95,6 +95,7 @@ FMSynthEnsembleV3/
 | `midi_ipc_stream_sink.h` | 組み立てた MIDI イベントを Core 間キューへ送る sink（USB 受信と SMF 再生で共用） |
 | `csm_ipc.h/cpp` | CSM フレーム処理用イベントキュー |
 | `csm_bank_service.h/cpp` | CSM ユーザーバンクの登録・消去の窓口（排他と待ち合わせ） |
+| `tone_bank_loader.h/cpp` | 音色セットの切り替えと、SD カードの WOPN ファイルの読み込み |
 | `*_task.h/cpp` | 各 FreeRTOS タスクの実装 |
 | `debugger.h/cpp` | デバッグ用モジュール、対話型デバッガの提供 |
 | `ui/`（`BUILD_I2C_DISPLAY=ON`時） | LcdMenu の画面定義・入力アダプタ。詳細は [design_display_menu.md](../display/design_display_menu.md) |
@@ -143,6 +144,7 @@ synth/
 ├── MidiFactory.h/cpp          MidiChannel と Voice の生成・接続
 ├── MidiPanelController.h/cpp  MIDI Panel ドライバ API の仲介（IMidiPanelDriver）
 ├── MidiProcessor.h/cpp        MIDI メッセージの受信・ディスパッチ
+├── tone/ToneBank.h/cpp        Bank / Program から FM 音色を選ぶ
 ├── VoiceLimits.h              Voice 数の静的上限（最大 4 モジュール × 6ch + CSM 1）
 ├── channel/                   MIDI チャンネルの抽象化 (Note/Rhythm)
 │   ├── MidiChannel            チャンネル基底クラス
@@ -192,7 +194,9 @@ synth/
 | `YM2203.h/cpp` | YM2203 固有実装（FM 3ch + SSG） |
 | `YM2608.h/cpp` | YM2608 固有実装（FM 6ch + Rhythm + SSG + LFO） |
 | `YMF288.h/cpp` | YMF288 固有実装（FM 6ch + Rhythm + SSG + LFO、I/O ポートなし） |
-| `tone/tone_table.inc` | FM パラメータテーブル（インクルードデータ） |
+| `tone/FmTone.h/cpp` | FM 音色の型と内蔵の音色 |
+| `tone/WopnReader.h/cpp` | WOPN ファイルの解釈 |
+| `tone/*.inc` | 内蔵の音色、TL 補正、ノートオフセット（インクルードデータ） |
 | `opn_piolib/` | PIO を使った FM 音源 LSI のバス操作ライブラリ |
 
 `opn_piolib` は C API（`fm_bus_init`, `fm_device_init`, `write_reg`, `read_status`, `read_reg` 等）を提供し、PIO0 上の単一ステートマシン（`fm_bus`）で FM バスアクセスを実行するとともに、スピンロックにより CPU から見たトランザクション境界を保証する。仕様は [piolib_spec.md](../../src/drivers/fm/opn_piolib/doc/piolib_spec.md)。
@@ -231,7 +235,7 @@ TinyUSB の `tud_task()` 呼び出しと MIDI ストリーム読み出し (`tud_
 | `volume_controller.h/cpp` | NJU72343 電子ボリューム制御のボード固有ラッパー。PIO1/GPIO27/28 の所有と音量 API を提供する |
 | `isr.h/cpp` | GPIO 割り込みの登録・有効化 API（`FM_IRQ` 等） |
 | `smf_sd_byte_source.h/cpp`（`BUILD_SD_CARD=ON`時） | `src/smf/` の `SmfByteSource` インターフェースをSDカードファイルで実装。FatFsの実アクセスはこのファイルに閉じる |
-| `smf_directory.h/cpp`（`BUILD_SD_CARD=ON`時） | SDカード上の`.mid`/`.midi`/`.smf`ファイルを再帰的に列挙する（`ForEachSmfFile()`）。`playlist`フォルダ直下を名前昇順で列挙する（`ForEachPlaylistFile()`） |
+| `smf_directory.h/cpp`（`BUILD_SD_CARD=ON`時） | SDカード上の`.mid`/`.midi`/`.smf`ファイルを再帰的に列挙する（`ForEachSmfFile()`）。`playlist`フォルダ直下を名前昇順で列挙する（`ForEachPlaylistFile()`）。`tone`フォルダ直下の`.wopn`も同じ順で列挙する（`ForEachToneFile()`） |
 | `display.h/cpp`（`BUILD_I2C_DISPLAY=ON`時） | I2C バスとキャラクタ LCD の所有・初期化。ステータス行用の書き込み API と、LcdMenu 向けの `CharacterDisplayInterface` を提供する |
 | `lcd_character_display_adapter.h/cpp`（`BUILD_I2C_DISPLAY=ON`時） | LcdMenu の `CharacterDisplayInterface` を `drivers/display` で実装するアダプタ |
 | `arduino_compat/`（`BUILD_I2C_DISPLAY=ON`時） | LcdMenu を pico-sdk 単体でビルドするための `Arduino.h` 互換シム |
