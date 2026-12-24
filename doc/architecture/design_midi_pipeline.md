@@ -48,10 +48,10 @@ MIDI メッセージを受信してから Core1 の `MidiProcessor` に渡すま
 | Channel Voice（その他） | 対応 CC, PC, PitchBend | パース → Forward | `gMidiQueue`（`timestamp_us` 付与） |
 | 未対応 Channel Voice | Aftertouch、CC#74 等 | Drop | なし |
 | Channel Mode | CC#120, #121, #123 | パース → Forward | `gMidiQueue`（`timestamp_us` 付与） |
-| SysEx 標準リセット | GM_SYSTEM_ON / XG_RESET / GS_RESET | `MidiControlEvent::Reset` に変換 | `gMidiControlQueue` |
+| SysEx 標準リセット | GM_SYSTEM_ON / XG_RESET / GS_RESET | `MidiEventType::Reset` に変換 | `gMidiQueue`（`timestamp_us` 付与） |
 | SysEx 独自拡張 | `F0 7D 46 4D <cmd>…F7` | USB: CSM ユーザーバンクの登録・消去と音色セットの読み込み、SMF: Drop | なし |
 | SysEx その他 | 上記以外 | Drop | なし |
-| System Reset | 0xFF | `MidiControlEvent::Reset` に変換 | `gMidiControlQueue` |
+| System Reset | 0xFF | `MidiEventType::Reset` に変換 | `gMidiQueue`（`timestamp_us` 付与） |
 | System Realtime | 0xF8–0xFE | Drop | なし |
 | System Common | Song Position 等 | Drop | なし |
 | 不正フォーマット | — | Drop | なし |
@@ -230,7 +230,7 @@ flowchart TD
     C -- false --> G["破棄"]
 
     H["SysEx 完成"] --> I{"MidiSysEx::Classify"}
-    I -- "GmReset / XgReset / GsReset" --> J["sink.OnProfileReset(profile) →<br>MidiControlEvent::Reset（profile 付き） →<br>gMidiControlQueue"]
+    I -- "GmReset / XgReset / GsReset" --> J["sink.OnProfileReset(profile) →<br>MidiEventType::Reset（data1 に profile） →<br>gMidiQueue"]
     I -- Vendor --> L["sink.OnVendorSysEx →<br>CSM ユーザーバンク / 音色セット"]
     I -- Drop --> G
 
@@ -249,7 +249,7 @@ flowchart TD
 Core1（MidiEngineTask）は構造化された `MidiEvent` を受け取り、`MidiProcessor::Exec(const MidiEvent&)` をエントリポイントとして処理する。メインループの構造と処理順序は [design_concurrency.md](design_concurrency.md#32-midienginetaskcore1-固定) を参照。
 
 - `gPanelChannelBitmap` は「パネルのチャンネル有効状態」を表す 16 bit ビットマップ（`bit0 = MIDI ch1` … `bit15 = MIDI ch16`、`1 = 有効`）
-- 処理順序は「到着順の演奏イベント → 制御 → ビブラート」とする。Reset を演奏イベントより先に割り込ませる設計ではない
+- 処理順序は「到着順の演奏イベント → 制御 → ビブラート」とする。GM / XG / GS Reset と System Reset は演奏イベントと同じ列に並び、届いた順に実行する
 - `gMidiQueue` の演奏イベントは Note / Effect に分類せず、到着順のまま処理する。Note 優先や Effect の間引きは行わない
 
 ---
@@ -267,7 +267,7 @@ Core1（MidiEngineTask）は構造化された `MidiEvent` を受け取り、`Mi
 処理規則:
 
 - Core0 で完全一致判定
-- 一致時は `MidiControlEvent::Reset` を `gMidiControlQueue` へ投入
+- 一致時は `MidiEventType::Reset` を `gMidiQueue` へ投入
 - 実際の Reset 実行は Core1 の `MidiProcessor::Reset()` が担当
 
 ### 7.2 独自拡張 SysEx
@@ -330,4 +330,5 @@ F0 7D 46 4D <cmd> <payload...> F7
 - 未対応 CC / Channel Mode / Aftertouch は Core0 で Drop される
 - Queue Full 時はイベント種別を問わず Drop + `MidiIpcStats` カウンタ更新
 - 独自拡張 SysEx は Core0 で処理を終え、Core1 へイベントを送らない
-- `gMidiControlQueue` が満杯でも Reset は `gPendingReset` フォールバックで失われず、MIDI イベント処理後に実行される
+- GM / XG / GS Reset と System Reset は、前後の演奏イベントとの順序を保って実行される（`gMidiQueue` が満杯のときを除く）
+- キューが満杯でも Reset は `gPendingReset` フォールバックで失われず、MIDI イベント処理後に実行される

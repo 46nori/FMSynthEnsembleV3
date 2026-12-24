@@ -110,7 +110,28 @@ void OnRhythmPanelLedEvent(const MidiEvent& evt, uint32_t now_us) {
     }
 }
 
+// GM / XG / GS のリセットが宣言する規格の音色セットに切り替え、表示用に結果を残す。
+// 音色セットは、Reset で初期化するボイスが引く音色より先に切り替える
+void ApplyResetProfile(MidiProfile profile) {
+    ToneBank& bank = ToneBank::GetInstance();
+    const bool held = bank.rom_held() && profile != MidiProfile::None;
+    const ToneBank::RomSetId rom = bank.SelectProfile(profile);
+    const ResetStatus status{static_cast<uint8_t>(profile),
+                             bank.Loaded() ? kResetToneLoaded : static_cast<uint8_t>(rom), held};
+    gResetStatus.store(PackResetStatus(status), std::memory_order_release);
+}
+
+void ExecReset(MidiEngineTaskContext* ctx, MidiProfile profile) {
+    ApplyResetProfile(profile);
+    ctx->processor->Reset();
+    ResetPanelNoteOnState();
+}
+
 void ExecMidiEvent(MidiEngineTaskContext* ctx, const MidiEvent& evt, uint32_t now_us) {
+    if (evt.type == MidiEventType::Reset) {
+        ExecReset(ctx, static_cast<MidiProfile>(evt.data1));
+        return;
+    }
 #if ENABLE_MIDI_TIMING_STATS
     const uint32_t dequeue_us = static_cast<uint32_t>(time_us_64());
     const UBaseType_t queue_depth = uxQueueMessagesWaiting(gMidiQueue) + 1;
@@ -220,27 +241,10 @@ void DumpProgram(MidiEngineTaskContext* ctx) {
     std::printf("\n");
 }
 
-// GM / XG / GS のリセットが宣言する規格の音色セットに切り替え、表示用に結果を残す。
-// 音色セットは、Reset で初期化するボイスが引く音色より先に切り替える
-// profile は Reset が宣言した規格。規格を宣言する Reset は、処理の順序が届いた順と違っても結果が同じになるように、
-// 最後に届いた規格（gLatestResetProfile）を使う
-void ApplyResetProfile(uint8_t profile) {
-    if (static_cast<MidiProfile>(profile) != MidiProfile::None) {
-        profile = gLatestResetProfile.load(std::memory_order_acquire);
-    }
-    ToneBank& bank = ToneBank::GetInstance();
-    const bool held = bank.rom_held() && static_cast<MidiProfile>(profile) != MidiProfile::None;
-    const ToneBank::RomSetId rom = bank.SelectProfile(static_cast<MidiProfile>(profile));
-    const ResetStatus status{profile, bank.Loaded() ? kResetToneLoaded : static_cast<uint8_t>(rom), held};
-    gResetStatus.store(PackResetStatus(status), std::memory_order_release);
-}
-
 void handle_control_event(const MidiControlEvent& ctl, MidiEngineTaskContext* ctx) {
     switch (ctl.type) {
     case MidiControlType::Reset:
-        ApplyResetProfile(ctl.profile);
-        ctx->processor->Reset();
-        ResetPanelNoteOnState();
+        ExecReset(ctx, MidiProfile::None);
         break;
     case MidiControlType::DebugDumpChannel:
         if (ctl.channel == 0xff) {
@@ -307,9 +311,11 @@ void HandleControlAndReset(MidiEngineTaskContext* ctx) {
     // load + store(false) だと、その間に Core0 が再度 store(true) した
     // 後発 Reset を消してしまう。取得とクリアを exchange でアトミックにする。
     if (gPendingReset.exchange(false, std::memory_order_acq_rel)) {
-        ApplyResetProfile(gPendingResetProfile.exchange(0, std::memory_order_acq_rel));  // 0 以外なら最後に届いた規格を使う
-        ctx->processor->Reset();
-        ResetPanelNoteOnState();
+        // 補う Reset より後に届いた Reset がすでに処理されていることがあるので、
+        // 規格を宣言するものが含まれていれば、最後に届いた規格を使う
+        const bool has_profile = gPendingResetProfile.exchange(0, std::memory_order_acq_rel) != 0;
+        ExecReset(ctx, has_profile ? static_cast<MidiProfile>(gLatestResetProfile.load(std::memory_order_acquire))
+                                   : MidiProfile::None);
         return;
     }
 

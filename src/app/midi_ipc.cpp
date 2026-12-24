@@ -153,44 +153,45 @@ void MidiIpcRecordVibratoTiming(uint32_t execution_us) {
 
 namespace {
 
-// キューに入らなかった Reset を gPendingReset で補う。規格を宣言する Reset の規格は、後発のものを残す
-void SetPendingReset(const MidiControlEvent& event) {
-    if (event.profile != 0) {
-        gPendingResetProfile.store(event.profile, std::memory_order_release);
+// キューに入らなかった Reset を gPendingReset で補う
+void SetPendingReset(MidiProfile profile, const char* label) {
+    if (profile != MidiProfile::None) {
+        gPendingResetProfile.store(static_cast<uint8_t>(profile), std::memory_order_release);
     }
     gPendingReset.store(true, std::memory_order_release);
+    log_queue_failure_once_every_64(label, gMidiResetQueueDropCount);
 }
 
 }  // namespace
 
+bool MidiIpcSendStreamReset(MidiProfile profile, uint32_t timestamp_us) {
+    if (profile != MidiProfile::None) {
+        gLatestResetProfile.store(static_cast<uint8_t>(profile), std::memory_order_release);
+    }
+    MidiEvent event{};
+    event.type         = MidiEventType::Reset;
+    event.data1        = static_cast<uint8_t>(profile);
+    event.timestamp_us = timestamp_us;
+    if (gMidiQueue != nullptr && xQueueSendToBack(gMidiQueue, &event, 0) == pdTRUE) {
+        return true;
+    }
+    SetPendingReset(profile, "midi_stream_reset");
+    return false;
+}
+
 bool MidiIpcSendMidiControl(const MidiControlEvent& event) {
     const bool is_reset = event.type == MidiControlType::Reset;
-    if (is_reset && event.profile != 0) {
-        gLatestResetProfile.store(event.profile, std::memory_order_release);
-    }
-    if (gMidiControlQueue == nullptr) {
-        if (is_reset) {
-            SetPendingReset(event);
-            log_queue_failure_once_every_64("midi_reset_uninitialized", gMidiResetQueueDropCount);
-        } else {
-            log_queue_failure_once_every_64("midi_control_uninitialized", gMidiControlQueueDropCount);
+    if (gMidiControlQueue != nullptr) {
+        // Reset は他の制御イベントより先に処理する
+        const BaseType_t result = is_reset ? xQueueSendToFront(gMidiControlQueue, &event, 0)
+                                           : xQueueSendToBack(gMidiControlQueue, &event, 0);
+        if (result == pdTRUE) {
+            return true;
         }
-        return false;
-    }
-
-    // Reset は他の制御イベントより先に処理する。ただし GM / XG / GS のリセットは、曲の先頭で
-    // 続けて送られる（GM の次に XG など）ので、後から来たものが先に処理されて規格が入れ替わらないよう、
-    // 到着順に並べる
-    const bool to_front = is_reset && event.profile == 0;
-    const BaseType_t result = to_front ? xQueueSendToFront(gMidiControlQueue, &event, 0)
-                                       : xQueueSendToBack(gMidiControlQueue, &event, 0);
-    if (result == pdTRUE) {
-        return true;
     }
 
     if (is_reset) {
-        SetPendingReset(event);
-        log_queue_failure_once_every_64("midi_reset", gMidiResetQueueDropCount);
+        SetPendingReset(MidiProfile::None, "midi_reset");
     } else {
         log_queue_failure_once_every_64("midi_control", gMidiControlQueueDropCount);
     }
