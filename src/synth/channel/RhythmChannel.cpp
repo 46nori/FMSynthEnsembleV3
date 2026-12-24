@@ -243,8 +243,8 @@ RhythmChannel::RhythmChannel(std::array<OpnBase*, 4>& input_modules)
     ssg_ = std::make_unique<SsgPercussion>(input_modules);
 #endif
 
-    SetOutputLR(LR);        // L/R両チャンネル出力に設定
-    init_volume(100, 127);  // デフォルト音量
+    SetOutputLR(LR);                   // L/R両チャンネル出力に設定
+    init_volume(kDefaultVolume, 127);  // デフォルト音量
 }
 
 RhythmChannel::~RhythmChannel() {
@@ -272,7 +272,7 @@ void RhythmChannel::Reset() {
         ssg_->AllStop();
     }
     SetOutputLR(LR);
-    init_volume(100, 127);
+    init_volume(kDefaultVolume, 127);
     ResetRouting();
 }
 

@@ -87,7 +87,7 @@ int MidiChannel::EffectiveVolume(int velocity) const {
         return -1;
     }
 
-    const int base_volume = volume < 0 ? 127 : volume;
+    const int base_volume = volume < 0 ? kDefaultVolume : volume;
     const int expr        = expression < 0 ? 127 : expression;
     const int vel         = velocity < 0 ? 127 : velocity;
     const int expressed   = (base_volume * expr + 63) / 127;
