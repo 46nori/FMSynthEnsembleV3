@@ -18,6 +18,7 @@ FMSynthEnsembleV3 のファームウェアに含まれるサードパーティ�
 | no-OS-FatFS SPI driver | - | Apache-2.0 | pico, pico2 |  |
 | LcdMenu | 5.13.0 | MIT | pico, pico2 |  |
 | NJU72343-library | main@2026-04-29 | MIT | pico, pico2 |  |
+| fmmidi instrument data | - | BSD-3-Clause | pico, pico2 |  |
 | newlib | 4.5.0 | newlib licenses (COPYING.NEWLIB) | pico, pico2 |  |
 | libgcc | 15.2.1 | GPL-3.0-or-later WITH GCC-exception-3.1 | pico, pico2 |  |
 | libstdc++ | 15.2.1 | GPL-3.0-or-later WITH GCC-exception-3.1 | pico, pico2 |  |
@@ -687,6 +688,52 @@ AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
 LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
 OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
+```
+
+## fmmidi instrument data
+
+```text
+// FM tone parameter table (General MIDI Level 1, 128 programs)
+// Program Change N -> fm_tone_table[N] (29-byte OPN register values per program)
+//
+// Instrument data provenance:
+//   (1) fmmidi — hardcoded GM instruments in program.h
+//       https://github.com/supercatexpert/fmmidi/blob/master/program.h
+//   (2) libOPNMIDI — fm_banks/fmmidi.wopn (bank MSB=0, LSB=0), converted from (1)
+//       https://github.com/Wohlstand/libOPNMIDI/blob/master/fm_banks/fmmidi.wopn
+//       https://github.com/Wohlstand/libOPNMIDI/blob/master/fm_banks/fmmidi-readme.txt
+//   (3) This file — OPN register bytes extracted from (2) by
+//       tools/gen_tone_table/generate_tone_table.py
+//
+// License for instrument data in (1)–(3): BSD 3-Clause License
+//   (also stated in fmmidi-readme.txt for the fmmidi.wopn bank)
+// Full text (from https://github.com/supercatexpert/fmmidi/blob/master/license.txt):
+// Copyright (c) 2003-2006 yuno.
+// All Rights Reserved.
+//
+// Redistribution and use in source and binary forms, with or without modification,
+// are permitted provided that the following conditions are met:
+//
+// 1. Redistributions of source code must retain the above copyright notice, this list
+// of conditions and the following disclaimer.
+//
+// 2. Redistributions in binary form must reproduce the above copyright notice, this
+// list of conditions and the following disclaimer in the documentation and/or other
+// materials provided with the distribution.
+//
+// 3. The name of the author may not be used to endorse or promote products
+// derived from this software without specific prior written permission.
+//
+// THIS SOFTWARE IS PROVIDED BY THE AUTHOR "AS IS" AND ANY EXPRESS OR IMPLIED
+// WARRANTIES, INCLUDING, BUT NOT LIMITED TO, THE IMPLIED WARRANTIES OF
+// MERCHANTABILITY AND FITNESS FOR A PARTICULAR PURPOSE ARE DISCLAIMED. IN
+// NO EVENT SHALL THE AUTHOR BE LIABLE FOR ANY DIRECT, INDIRECT, INCIDENTAL,
+// SPECIAL, EXEMPLARY, OR CONSEQUENTIAL DAMAGES (INCLUDING, BUT NOT LIMITED
+// TO, PROCUREMENT OF SUBSTITUTE GOODS OR SERVICES; LOSS OF USE, DATA, OR
+// PROFITS; OR BUSINESS INTERRUPTION) HOWEVER CAUSED AND ON ANY THEORY OF
+// LIABILITY, WHETHER IN CONTRACT, STRICT LIABILITY, OR TORT (INCLUDING
+// NEGLIGENCE OR OTHERWISE) ARISING IN ANY WAY OUT OF THE USE OF THIS
+// SOFTWARE, EVEN IF ADVISED OF THE POSSIBILITY OF SUCH DAMAGE.
 ```
 
 ## newlib
