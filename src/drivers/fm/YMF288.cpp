@@ -12,6 +12,7 @@ YMF288::YMF288(const fm_device_t *dev, int id) : OpnBase(dev, id) {
     kind_           = ChipKind::YMF288;
     csm_capable_    = false;                // No CSM support
     timer_a_clocks_ = 144;                  // YM2608 と同じと推定。実測はしていない（0005-opna-timer-count.md 参照）
+    ssg_min_tone_period_ = 8;               // TP 0-7 はトーンが出ず直流になる
     io_feature_     = nullptr;              // No I/O port
     rhythm_feature_ = std::make_unique<OpnRhythm>(dev, id);
     lfo_feature_    = std::make_unique<OpnLfo>(dev, kFmChannels);

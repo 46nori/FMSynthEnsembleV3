@@ -118,3 +118,13 @@ constexpr int MENU_MAX_SMF_FILES = 255;
 // リズム音源 (RhythmChannel) の RTL/IL 追加減衰 step (1 step = 0.75 dB)。
 // FM (NoteVoice) に対してリズムが前に出る場合に増やす。実行時はデバッガ `rmix` / LCD の Settings > RhythmVol でも変更可。
 #define RHYTHM_LEVEL_OFFSET                    0
+
+// ------------------------------
+// SSG パーカッション（design_ssg_percussion.md 参照）
+// ------------------------------
+// 1: MIDI ch 10 で、リズム音源で鳴らせない打楽器を SSG で鳴らす。0: パーカッションマップの SSG 無効時の値を使う
+#define ENABLE_SSG_PERCUSSION                  1
+// エンベロープを進める周期 (ms)。MidiEngineTask の待ちの最小単位が 1 ms なので 1 未満にはできない
+#define SSG_PERCUSSION_TICK_MS                 1
+// SSG のピークから引く段数 (1 step = 約 3 dB、0-15)。FM・リズム音源に対して SSG が前に出る場合に増やす
+#define SSG_PERCUSSION_LEVEL_OFFSET            0

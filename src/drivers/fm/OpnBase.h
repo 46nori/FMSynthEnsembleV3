@@ -34,11 +34,16 @@ protected:
     bool     csm_capable_ = true;
     // Timer A の 1 カウントあたりの φM 数（FM プリスケーラ 1/6 時。Timer B はこの 16 倍）
     uint16_t timer_a_clocks_ = 72;
+    // トーンが出る TP の最小値（YMF288 は TP 0-7 で直流になる）
+    uint16_t ssg_min_tone_period_ = 1;
 
     // プリスケーラ書き込みは各具象クラスが init() で行う。
 
 public:
     const int id;  // debug
+
+    static constexpr uint8_t SSG_CHANNELS   = 3;   ///< SSG のトーン ch 数（ノイズは 1 つを共有）
+    static constexpr uint8_t SSG_VOLUME_MAX = 15;  ///< ssg_set_volume のエンベロープなしの最大値（1 段約 3 dB）
 
     /**
      * @brief Constructor
@@ -220,8 +225,47 @@ public:
      * @param [in] ch  : Channel number (0- ) 
      * @param [in] p   : Pitch number (0-11)
      * @param [in] oct : Octave (0-7)
+     * @details TP はマスタークロックに合わせて換算する。TP が 12bit に収まらない音程
+     *          （φM 8MHz の oct 0 の大半）は書き込まない
      */
     void ssg_set_pitch(uint8_t ch, uint8_t p, uint8_t oct = 3);
+
+    /**
+     * @brief SSG クロック（φM / 4）
+     * @details トーン周波数 = SSG クロック / (16 × TP)、ノイズ周波数 = SSG クロック / (16 × NP)。
+     *          YM2203 / YM2608 はプリスケーラ 1/6 時、YMF288 は固定でこの式になる
+     */
+    uint32_t ssg_clock_hz() const { return dev->master_clock_hz / 4u; }
+
+    /**
+     * @brief 周波数に最も近いトーンの TP
+     * @param [in] hz : トーン周波数（> 0）
+     * @return ssg_set_tone_period に渡す TP。チップで出せる範囲（12bit、YMF288 は 8 以上）に丸める
+     */
+    uint16_t ssg_tone_period(float hz) const;
+
+    /**
+     * @brief 周波数に最も近いノイズの NP
+     * @param [in] hz : ノイズ周波数（> 0）
+     * @return ssg_set_noise に渡す NP（1-31）
+     */
+    uint8_t ssg_noise_period(uint32_t hz) const;
+
+    /**
+     * @brief Set SSG tone period
+     * @param [in] ch : Channel number (0- )
+     * @param [in] tp : Tone period (12bit。上位は捨てる)
+     */
+    void ssg_set_tone_period(uint8_t ch, uint16_t tp);
+
+    /**
+     * @brief Set SSG mixer of a channel
+     * @param [in] ch       : Channel number (0- )
+     * @param [in] tone_on  : トーンを出す
+     * @param [in] noise_on : ノイズを出す
+     * @details 0x07 を読み、その ch のビットだけを 1 回の書き込みで変える。I/O ポートの方向（D6–D7）は保つ
+     */
+    void ssg_set_mixer(uint8_t ch, bool tone_on, bool noise_on);
 
     /**
      * @brief Set SSG volume
@@ -352,7 +396,10 @@ public:
         0x048d,  // B
     };
 
-    /* SSG pitch table for octave 0 */
+    /* ssg_pitch_table を作ったときのマスタークロック（3.9936MHz）。トーン周波数 = φM / (64 × TP) */
+    static constexpr uint32_t SSG_PITCH_TABLE_MASTER_CLOCK_HZ = 3993600u;
+
+    /* SSG pitch table for octave 0 (φM = SSG_PITCH_TABLE_MASTER_CLOCK_HZ) */
     static constexpr uint16_t ssg_pitch_table[] = {
         0x0ee8,  // C
         0x0e12,  // C#

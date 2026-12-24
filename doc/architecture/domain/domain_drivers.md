@@ -30,6 +30,8 @@ classDiagram
         +fm_set_volume / fm_set_total_level
         +fm_set_output_lr / fm_turnon_LFO / fm_turnoff_LFO
         +ssg_set_pitch / ssg_set_volume
+        +ssg_clock_hz / ssg_tone_period / ssg_noise_period
+        +ssg_set_tone_period / ssg_set_mixer
         +set_timer_a/b / set_timer_mode / set_fmch3_mode
         +read_status(a1) uint8_t
     }

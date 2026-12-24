@@ -122,7 +122,7 @@ WOPN のバンクは作られた音量がそれぞれ違うので、読み込み
 
 ### ROM の音色セット
 
-ROM の音色セットは、`FmToneRomSet`（`drivers/fm/tone/`）が持つ。生成のしかたは [tools/gen_tone_table/README.md](../../tools/gen_tone_table/README.md)。
+ROM の音色セットは、`FmToneRomSet`（`drivers/fm/tone/`）が持つ。生成のしかたは [tools/gen_tone_table/README.md](../../tools/gen_tone_table/README.md)。バンクの構成と、Program ごとの音色名の一覧は [spec_tone_rom_sets.md](spec_tone_rom_sets.md)（生成ツールが書き出す）。
 
 | セット | 内容 |
 |---|---|

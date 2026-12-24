@@ -1,6 +1,6 @@
 # FM Tone Set Generator
 
-[banks/](banks/README.md) に同梱した WOPN（[Wohlstand/libOPNMIDI](https://github.com/Wohlstand/libOPNMIDI) の `fm_banks/` から取り込んだもの）を、ROM に載せる音色セット `src/drivers/fm/tone/tone_set_<名前>.inc` に変換する。1 音色は、ノートオフセットと 29 バイトの OPN レジスタ値である。取り込みの方針は [ADR 0013](../../doc/ADR/0013-bundled-wopn-banks.md)。
+[banks/](banks/README.md) に同梱した WOPN（[Wohlstand/libOPNMIDI](https://github.com/Wohlstand/libOPNMIDI) の `fm_banks/` から取り込んだもの）を、ROM に載せる音色セット `src/drivers/fm/tone/tone_set_<名前>.inc` に変換する。同じデータから、音色の一覧 [doc/synth/spec_tone_rom_sets.md](../../doc/synth/spec_tone_rom_sets.md) も書き出す。1 音色は、ノートオフセットと 29 バイトの OPN レジスタ値である。取り込みの方針は [ADR 0013](../../doc/ADR/0013-bundled-wopn-banks.md)。
 
 ## 構成
 
@@ -14,6 +14,8 @@ tools/gen_tone_table/            ← ここで作業・実行
 ../../src/drivers/fm/tone/
   tone_set_gm.inc                出力（内蔵の GM 128 音色）
   tone_set_xg.inc                出力（XG）
+../../doc/synth/
+  spec_tone_rom_sets.md          出力（全セットの音色の一覧）
 ```
 
 ## 使い方
@@ -21,10 +23,13 @@ tools/gen_tone_table/            ← ここで作業・実行
 ```sh
 cd tools/gen_tone_table
 
-python3 generate_tone_table.py              # すべてのセット
-python3 generate_tone_table.py xg           # 指定したセットだけ
+python3 generate_tone_table.py              # すべてのセットと音色の一覧
+python3 generate_tone_table.py xg           # 指定したセットだけ（音色の一覧は常に書き出す）
 python3 generate_tone_table.py --list       # セットの一覧
+python3 generate_tone_table.py --check      # 書き出さずに比べ、古い出力があれば終了コード 1
 ```
+
+WOPN を差し替えたり生成の規則を変えたりしたら、生成し直して出力も一緒にコミットする。CI（`.github/workflows/test.yml`）が `--check` で、出力が WOPN と合っているかを確かめる。
 
 ## 音色セット
 
