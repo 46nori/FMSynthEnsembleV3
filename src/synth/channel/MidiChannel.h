@@ -21,6 +21,8 @@ public:
     };
 
 protected:
+    static constexpr int kDefaultVolume = 100;  // CC#7を受けていないときの音量（GMの既定値）
+
     // Channel parameters
     const int channel;   // MIDI Channel No.
     int32_t bk_program;  // Bank/Program No.
@@ -63,8 +65,8 @@ public:
      * @details 
      * bk_program: Voiceのデフォルト音色(0)に合わせる
      * volume    : 0にするとMIDI Volume設定されるまで音が出ない。
-     * 　　　　　   -1にして音色のデフォルトTotal Levelを維持させる。
-     * expression: -1にして未指定状態を表す。
+     * 　　　　　   -1にして未指定状態を表す。計算ではkDefaultVolumeとして扱う。
+     * expression: -1にして未指定状態を表す。計算では127として扱う。
      * pbs       : デフォルトは2
      */
     MidiChannel(int no);

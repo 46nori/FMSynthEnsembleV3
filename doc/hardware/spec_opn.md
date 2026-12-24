@@ -575,12 +575,12 @@ MIDIのVolume/Expression/Velocityは0-127の線形振幅値として扱い、OPN
 - `expression`: CC #11 Expression。未指定値は`-1`
 - `velocity`: NoteOn Velocity。未指定値は`-1`
 
-未指定値は計算時のみ127相当として扱う。ただし`volume`、`expression`、`velocity`がすべて未指定の場合は、音色テーブルのデフォルトTLを維持するため、音量変更を行わない。
+計算時のみ、未指定の`volume`は100（`MidiChannel::kDefaultVolume`、GMの既定値）、未指定の`expression`と`velocity`は127として扱う。ただし`volume`、`expression`、`velocity`がすべて未指定の場合は、音色テーブルのデフォルトTLを維持するため、音量変更を行わない。
 
 有効音量は以下で求める。除算時は整数丸めを行う。
 
 ```text
-base_volume = volume     < 0 ? 127 : volume
+base_volume = volume     < 0 ? 100 : volume
 expr        = expression < 0 ? 127 : expression
 vel         = velocity   < 0 ? 127 : velocity
 effective   = round(base_volume * expr / 127)
