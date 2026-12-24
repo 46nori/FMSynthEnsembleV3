@@ -17,11 +17,9 @@ static volatile bool s_fm_tl_trim_enabled = true;
 #endif
 
 OpnBase::OpnBase(const fm_device_t *dev, int id)
-    : dev(dev),
-      timerA_k((float)dev->master_clock_hz / 72000.0f),
-      timerB_k((float)dev->master_clock_hz / 1152000.0f),
-      ch3_mode(0),   // Set FM CH3 normal mode
+    : ch3_mode(0),   // Set FM CH3 normal mode
       timer_mode(0), // Reset timer settings
+      dev(dev),
       id(id) {
 }
 
@@ -350,10 +348,12 @@ void OpnBase::set_timer_a(uint16_t value) {
 }
 
 void OpnBase::set_timer_a_ms(float time) {
-    // timerA_k * time can exceed uint16_t; clamp before integer conversion to avoid
+    // counts_per_ms * time can exceed uint16_t; clamp before integer conversion to avoid
     // float->uint16_t UB (see GitHub issue #56, cf. set_timer_b_ms / #30).
     // Timer A は 10bit（0..1023）なので、最終の reload 値もその範囲に収める。
-    const float scaled = std::clamp(timerA_k * time, 0.0f, 1024.0f);
+    const float counts_per_ms =
+        static_cast<float>(dev->master_clock_hz) / (static_cast<float>(timer_a_clocks_) * 1000.0f);
+    const float scaled = std::clamp(counts_per_ms * time, 0.0f, 1024.0f);
     int value          = 1024 - static_cast<int>(scaled);
     value              = std::clamp(value, 0, 1023);
     set_timer_a(static_cast<uint16_t>(value));
@@ -364,11 +364,13 @@ void OpnBase::set_timer_b(uint8_t value) {
 }
 
 void OpnBase::set_timer_b_ms(float time) {
-    // timerB_k * time can exceed uint8_t range (0-255); clamp before the
+    // counts_per_ms * time can exceed uint8_t range (0-255); clamp before the
     // narrowing cast to avoid float->uint8_t UB (see GitHub issue #30).
     // raw is bounded to [0,255], so 256-raw is always in [1,256]; no
     // negative-value clamp is needed here (unlike set_timer_a_ms).
-    uint8_t raw = (uint8_t)std::clamp(timerB_k * time, 0.0f, 255.0f);
+    const float counts_per_ms =
+        static_cast<float>(dev->master_clock_hz) / (static_cast<float>(timer_a_clocks_) * 16000.0f);
+    uint8_t raw = (uint8_t)std::clamp(counts_per_ms * time, 0.0f, 255.0f);
     set_timer_b(256 - raw);
 }
 

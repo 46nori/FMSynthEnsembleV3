@@ -1,6 +1,6 @@
 # CSM フレーム処理設計仕様
 
-OPN の CSM（複合正弦波音声合成）におけるフレーム処理の設計仕様である。`MidiEngineTask` の Note On でトリガされるフレーム処理を、**専用タスクと FM `/IRQ` 割り込み**で並列実行するための設計をまとめる。CSM 対応チップと CH3 リザーブによる FM 発音数の減少は [spec_fm_chip.md](../hardware/spec_fm_chip.md)。
+OPN の CSM（複合正弦波音声合成）におけるフレーム処理の設計仕様である。`MidiEngineTask` の Note On でトリガされるフレーム処理を、**専用タスクと FM `/IRQ` 割り込み**で並列実行するための設計をまとめる。再生データ（`VOICE.dat`）の生成条件と、フレームごとに FM 音源 LSI へ書き込むパラメータもここで扱う。CSM 対応チップと CH3 リザーブによる FM 発音数の減少は [spec_fm_chip.md](../hardware/spec_fm_chip.md)。
 
 ## 目次
 
@@ -11,8 +11,9 @@ OPN の CSM（複合正弦波音声合成）におけるフレーム処理の設
 5. [データフロー](#5-データフロー)
 6. [同期プリミティブ](#6-同期プリミティブ)
 7. [ISR→CsmFrameTask レイテンシと音質](#7-isrcsmframetask-レイテンシと音質)
-8. [アンチパターン（明示的な非目標）](#8-アンチパターン明示的な非目標)
-9. [既知の制約](#9-既知の制約)
+8. [再生データとフレームパラメータ](#8-再生データとフレームパラメータ)
+9. [アンチパターン（明示的な非目標）](#9-アンチパターン明示的な非目標)
+10. [既知の制約](#10-既知の制約)
 
 ---
 
@@ -25,6 +26,7 @@ OPN の CSM（複合正弦波音声合成）におけるフレーム処理の設
 | CSM 用 IPC（キュー・シグナル API） | `src/app/csm_ipc.h`, `src/app/csm_ipc.cpp` |
 | フレーム専用タスク | `src/app/csm_frame_task.h`, `src/app/csm_frame_task.cpp` |
 | ボイス／ISR／`UpdateFrame` | `src/synth/voice/CsmVoice.h`, `CsmVoice.cpp` |
+| 再生データ | `src/synth/voice/csm/VOICE.dat`（[8 章](#8-再生データとフレームパラメータ)） |
 | FM IRQ GPIO・ISR 登録 | `src/platform/isr.h`（`FM_IRQ`）、`CsmVoice::AttachIrq()` → `Platform::AttachIsrCallback`（CsmFrameTask 起動時 / Core1） |
 | Start/Stop 送信先インターフェース | `src/synth/voice/ICsmEventSink.h`（synth 側が定義）、`src/app/csm_ipc.h` の `CsmEventSink`（app 側が実装、`CsmSignalStart`/`CsmSignalStop` へ転送） |
 | タスク優先度・スタック・コア | `src/app/task_config.h`、`src/app/main.cpp` |
@@ -61,7 +63,7 @@ MIDI コア間キュー（`gMidiQueue` / `gMidiControlQueue`）は `midi_ipc.h` 
 | 待機 | CSM 専用キューで複数イベントを順序付きで待つ（[6 章](#6-同期プリミティブ)） | `CsmIpcReceive(..., portMAX_DELAY)` |
 | 起床時の動作 | イベント種別に応じて `Start()`・`UpdateFrame(false)`・停止処理を実行 | [5.3 節](#53-起床後の分岐) |
 
-FreeRTOS 上のタスク名は `"CsmFrame"`（デバッグ用）。
+FreeRTOS 上のタスク名は `"CsmFrame"`。スタックオーバーフロー時の表示やデバッガでタスクを見分けるための名前で、動作には影響しない。
 
 CSM イベントは `FrameTick` / `Start` / `Stop` の順序が意味を持つため、FreeRTOS の EventGroup は使わない。EventGroup はイベントの種類ごとに 1 ビットを立てるだけなので、同じ種類のイベントが続けて届くと 1 つにまとまり、どの順に届いたかも残らない。代わりにキューを使い、キュー長は実装側で固定する。
 
@@ -196,9 +198,65 @@ EventGroup ではなくキューで受け取るため、STOP→START、START→S
 - Core1／FM IRQ と共有するデータへの `portENTER_CRITICAL` の範囲と時間を監視する。長いクリティカルセクションは IRQ マスク時間を伸ばし、ISR→タスクのレイテンシ尾部を肥大化させる
 - `MidiEngineTask` 側で FM バスを長時間ロックしない（NoteOn 時の設定バーストはタスク側だが、CSM 再生中のフレーム処理との競合がないよう責務を分離する）
 
+### 7.6 FM /IRQ 間隔の実測値
+
+YM2608（8MHz）で `FRAME_PERIOD = 20`、補間なし（`INTERPOLATE` が 1 にあたる）のとき、ISR 入口で測った FM `/IRQ` の間隔は平均 20,159μs で、最小と最大の差は 15μs 以下だった。ISR から `UpdateFrame` が始まるまでの遅れは測っていない。計測方法・条件・計測コードのコミットは [ADR 0005](../ADR/0005-opna-timer-count.md) に残している。
+
 ---
 
-## 8. アンチパターン（明示的な非目標）
+## 8. 再生データとフレームパラメータ
+
+### 8.1 VOICE.dat
+
+`src/synth/voice/csm/VOICE.dat` は、音声を CSM 分析して求めたパラメータを持つ C のコードで、`CsmVoice.h` が include する。`frame_data[]` の 1 要素が 1 フレームにあたり、Timer A の設定値（`Pitch`）と、オペレータごとの Total Level（`TL`）・周波数（`Freq`、Hz）を持つ。無音のフレームは `Pitch` が 0、`TL` が全て `0x7f` になる。
+
+現在のデータの生成条件は次のとおり。
+
+| 項目 | 値 |
+|------|----|
+| 元データ | 44.1kHz、モノラルの音声 |
+| CSM 次数 | 12（`CSM_N`） |
+| フレーム周期 | 10ms（`FRAME_PERIOD`）、832 フレーム |
+| フレーム長 | 2048 点 |
+| CSM 分析のサンプリング周波数 | 11.025kHz（1/4 に間引く） |
+| 補間の分割数 | 1（`INTERPOLATE`、補間なし） |
+| ピッチ軌跡 | オクターブ誤りと外れ値を補正し、周期性のない発音フレームのピッチを前後から補う |
+
+データを作り直すときは次に注意する。
+
+- `CSM_N` は `CSM_N_MAX`（`src/config.h`）以下にする。超えるとビルドエラーになる
+- `kVoiceSpans`（`CsmVoice.cpp`）は、音素片の区間を `frame_data[]` のフレーム番号で持つ。Note 番号を `kVoiceSpans` の要素数で割った余りで音素片を選ぶ。元データやフレーム周期を変えるとフレーム番号と音声の対応が変わるので、`kVoiceSpans` も作り直す。フレーム周期を 20ms から 10ms にしたときは、フレームの開始位置がちょうど 2 倍の刻みになるので、開始位置と長さを 2 倍にした（[ADR 0008](../ADR/0008-voice-dat-frame-period-10ms.md)）。ビルド時に検査するのは、区間が `frame_data[]` に収まることだけである
+- CSM 分析は、オペレータの周波数を分析時のサンプリング周波数の 1/2 までの帯域に配置する。44.1kHz のまま分析すると、半数以上のオペレータが発音できる上限（[8.2 節](#82-フレームパラメータの書き込み)）を超えるので、間引いてから分析する。1/3 の間引き（帯域 7.35kHz）でも最上位のオペレータの一部が上限を超えるため、1/4（帯域 5.51kHz）にしている。現在のデータに、上限を超えるオペレータはない（[ADR 0006](../ADR/0006-voice-dat-decimation-4.md)）
+- `INTERPOLATE` は音声の分析時に決める。補間 1 段の時間（Timer B のカウント数 × 288μs）が有声フレームの最短のピッチ周期以下になる、最小の分割数を目安とする。`1` で補間なしになる。分割数を変えても `frame_data[]` は変わらないので、`kVoiceSpans` を作り直す必要はない。現在のデータは補間しない。フレーム周期 20ms のデータで、目安に従った N = 5 と実機で聴き比べて、差がわからなかったためである。分割数を分析時に決める理由、比べた案、聴き比べの結果は [ADR 0007](../ADR/0007-csm-interpolation-steps-from-analysis.md)
+- `Pitch` は Timer A の 1 カウントを 18μs として求める。`CsmVoice` は Timer B の刻みを 288μs として、`FRAME_PERIOD` を `INTERPOLATE` で割った時間を設定値に換算する（`TimerBReloadByte()`）。Timer A の刻みはその 1/16 の 18μs にあたる。本機の前提（YM2608 を 8MHz、YM2203 を 4MHz）では、いずれもこの μs になる（[spec_opn.md](../hardware/spec_opn.md#71-機能差分)、[ADR 0005](../ADR/0005-opna-timer-count.md)）
+
+### 8.2 フレームパラメータの書き込み
+
+`CsmVoice::writeFrameParametersToModules()` は、補間の 1 段ごとに（Timer B のオーバーフローごとに）予約した各 Dock の CH3 へ次を書き込む。値は [8.3 節](#83-フレーム間の補間) で補間したもの。オペレータは `frame_data[]` の並び順に、予約 Dock の先頭から 4 個ずつ割り当てる。
+
+| パラメータ | 書き込む値 |
+|------------|------------|
+| Timer A | `Pitch` を、全ての予約 Dock に書く |
+| Total Level | `TL` を書く。ただし BLOCK 7 でも F-Number が収まらないオペレータは `0x7f`（消音） |
+| Block / F-Number | `Freq` から換算する |
+
+F-Number は `CsmVoice::CalcFNumber()` が `37.75 × Freq / 2^BLOCK` で求め、11bit に収まる最小の BLOCK を選ぶ。係数は YM2203（4MHz）と YM2608（8MHz）で同じになる。BLOCK 7 でも収まらない約 6.9kHz を超える周波数は発音できない（[10 章](#10-既知の制約)）。
+
+### 8.3 フレーム間の補間
+
+`CsmVoice` は 1 フレームを `INTERPOLATE` 段に分けて再生する。各段で `CsmVoice::interpolateStep()` が、直前のフレームの値から `frame_data[frame]` の値へ `Pitch`・`TL`・`Freq` を直線補間する。
+
+- 1 段目で直前のフレームの値を起点として保存し、k 段目（0 始まり）の値を `起点 + (目標 − 起点) × (k + 1) / INTERPOLATE` で求める。段ごとに起点から計算し直すので、差が `INTERPOLATE` より小さくても途中の段で値が動き、最後の段は必ず `frame_data[frame]` の値になる
+- `Pitch` は、有声と無声の境界では補間しない。無声フレームの `Pitch` 0 はピッチ周期ではなく、Timer A の最も長い周期にあたるためである。有声から無声へは最後の段まで有声のピッチを保ち（その間に `TL` が消音へ下がる）、無声から有声へは最初の段から有声のピッチにする
+- 音素片の再生開始時は、補間の起点の `TL` を `0x7f`（消音）にする。最初のフレームの値に届くのは `INTERPOLATE` 段目である
+- 最終フレームも `INTERPOLATE` 段すべてを再生してから停止する
+- `INTERPOLATE` が 1 のときは補間せず、1 フレームを 1 段で再生する
+
+`TL` は振幅の対数に比例するので、`TL` の直線補間は、振幅を対数領域で直線補間することにあたる。
+
+---
+
+## 9. アンチパターン（明示的な非目標）
 
 - Timer B／FM IRQ のティックを `gMidiQueue` に詰め、`MidiEngineTask` が `UpdateFrame` を実行する設計
 - ISR 内で `UpdateFrame` を直接呼ぶ設計（処理時間・再入・ロックの観点で分割する）
@@ -207,8 +265,10 @@ EventGroup ではなくキューで受け取るため、STOP→START、START→S
 
 ---
 
-## 9. 既知の制約
+## 10. 既知の制約
 
-- レイテンシ・ジッタの数値的な合格基準は定めていない（計測環境依存）
-- `ENABLE_CSM == 0`（`src/config.h`）では `main` は `CsmIpcInitialize` と `CsmFrameTask` を生成しない。ON/OFF と CH3 リザーブは [spec_fm_chip.md](../hardware/spec_fm_chip.md)
+- 約 6.9kHz を超える周波数のオペレータは、Total Level を `0x7f` にして消音する（[8.2 節](#82-フレームパラメータの書き込み)）
+- MIDI の音量（Volume / Expression / ベロシティ）は CSM の発音に反映しない。`CsmVoice::SetVolume()` は値を保持するだけで、Total Level には `VOICE.dat` の値をそのまま書く
+- `CsmVoice` は Timer A / Timer B の刻みを 18μs / 288μs と固定して換算する。本機の前提（YM2608 を 8MHz、YM2203 を 4MHz）ではチップの刻み幅と一致する。マスタークロックがそれ以外だと、フレーム周期とピッチがずれる
 - CSM キュー満杯時は投入失敗を破棄する（`Start` のみ古いキュー内容を破棄して再投入）
+

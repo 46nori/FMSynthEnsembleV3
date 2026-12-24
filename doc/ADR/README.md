@@ -10,6 +10,10 @@
 | [0002](0002-gm2-modulation-depth-range-unsupported.md) | GM2 RPN 0,0,5（Modulation Depth Range）をサポートしない | 採用 |
 | [0003](0003-freertos-kernel-as-submodule.md) | FreeRTOS-Kernel を submodule で持ち、コミットを lock で固定する | 採用 |
 | [0004](0004-exclude-sdio-driver.md) | no-OS-FatFS の SDIO ドライバをビルドから外す | 採用 |
+| [0005](0005-opna-timer-count.md) | YM2608 のタイマの 1 カウントを 144 φM とする | 採用 |
+| [0006](0006-voice-dat-decimation-4.md) | VOICE.dat を、音声を 1/4 に間引いた CSM 分析で生成する | 採用 |
+| [0007](0007-csm-interpolation-steps-from-analysis.md) | CSM の補間の分割数を分析時に決め、VOICE.dat に持たせる | 採用 |
+| [0008](0008-voice-dat-frame-period-10ms.md) | VOICE.dat をフレーム周期 10ms、ピッチ軌跡の補正ありで生成する | 採用 |
 
 ## 書き方
 

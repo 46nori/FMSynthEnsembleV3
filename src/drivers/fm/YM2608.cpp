@@ -12,6 +12,7 @@
 YM2608::YM2608(const fm_device_t *dev, int id) : OpnBase(dev, id) {
     kind_           = ChipKind::YM2608;
     csm_capable_    = true;
+    timer_a_clocks_ = 144;  // 1 サンプル = 144 φM。マニュアルの式の 72 とは異なる（0005-opna-timer-count.md 参照）
     io_feature_     = std::make_unique<OpnSsgIoPort>(dev);
     rhythm_feature_ = std::make_unique<OpnRhythm>(dev, id);
     lfo_feature_    = std::make_unique<OpnLfo>(dev, kFmChannels);
