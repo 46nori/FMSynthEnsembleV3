@@ -104,7 +104,7 @@ A1が有効なのはYM2608とYMF288のみ。YM2203ではA1入力を使わず、�
 
 | アドレス                                                                    | D7-D0                       | ビットアサイン                                       |
 | ----------------------------------------------------------------------- | --------------------------- | --------------------------------------------- |
-| 0x10                                                                    | D7: DM<br>D5-D0: RKON       | DM:Dump<br>RKON:Rhythm Key ON                 |
+| 0x10                                                                    | D7: DM<br>D5-D0: RKON       | DM:Damp<br>RKON:Rhythm Key ON                 |
 | 0x11                                                                    | D5-D0: RTL                  | Rhythm Total Level                            |
 | 0x12                                                                    | D7-D0: TEST                 | LSIのTEST DATA<br>使用しない                        |
 | 0x13-0x17                                                               | 未定義                         | 未定義                                           |
@@ -687,7 +687,7 @@ FM通常音色（`NoteVoice` / `NoteChannel`）とリズム音源（`RhythmChann
 | レジスタの意味 | TL は **大きいほど小さく**なる（0x00 = 0 dB） | RTL / IL は **大きいほど大きく**なる（最大値 = 0 dB） |
 | 音色ごとの基準 | `tone_table_carrier_tl`（Program ごとに異なる）に MIDI 減衰を **加算** | 打楽器 6 種はハードウェア側の固定音色。Program テーブル相当の基準がない |
 | チャンネル音量の適用 | `Volume * Expression * Velocity` を **1 つの有効音量**にまとめて TL 減衰へ | チャンネル音量 → **RTL**、Velocity → **IL** と **分離** |
-| 追加補正 | `ENABLE_FM_TL_TRIM` 時、Program 別 `fm_tl_trim[]`（測定ベース）を加算可能 | 上記以外のシステム補正はなし（従来は RTL/IL テーブルのみ） |
+| 追加補正 | `ENABLE_FM_TL_TRIM` 時、Program 別 `fm_tl_trim[]`（測定ベース）を加算可能 | 上記以外のシステム補正はなし |
 | 典型例 | CC #7=100, Expression=127, Velocity=100 → 有効音量 ≈ 79 → 追加減衰 5 step 程度 | CC #7=100 → RTL ≈ 62/63（ほぼ最大）。各ヒットの IL も Velocity に応じて別途設定 |
 
 要約すると、MIDI カーブは揃えても **FM は音色 TL + 減衰**、**リズムは RTL/IL を最大付近から下げる** 構造のため、同じ「Volume=100」でもリズム側がチップ上 0 dB 付近に張り付きやすい。さらに FM だけ `fm_tl_trim` でプログラム単位の平準化がかかる場合、リズムとの差は拡大しうる。

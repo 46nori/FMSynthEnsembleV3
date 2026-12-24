@@ -23,7 +23,7 @@
 この仕様の前提は次の 3 点である。
 
 1. 起動直後、全 Voice はどの MIDI チャンネルにも割り当てられていない
-2. 全 Voice インスタンスは VoiceAllocator が所有している
+2. 全 Voice の割り当て先は VoiceAllocator が管理する（実体は `MidiFactory` の静的領域にあり、起動時に VoiceAllocator へ登録する）
 3. 各 MIDI Channel の Active/Hold/Free キューは初期状態で空である
 
 したがって、最初の Note On は必ず VoiceAllocator から Voice を取得し、要求元チャンネルの Active キューに追加して開始する。
@@ -42,7 +42,7 @@ FM 音源における音色変更コストを抑えるため、同一チャン�
 
 ### 3.1 VoiceAllocator
 
-- 全 Voice の所有権を持つ唯一の管理主体
+- 全 Voice の割り当てを管理する唯一の主体（Voice の生成と破棄は `MidiFactory` が受け持つ）
 - 未割り当て Voice プールを保持
 - NoteChannel からの割り当て要求を受け付け
 - 必要時にチャンネル横断調停を実行
@@ -167,6 +167,6 @@ flowchart TD
 ## 9. 実装時の注意
 
 - 本実装のチャンネル番号は 0..15 前提で扱う
-- キュー操作はクリティカルセクションで保護する
+- キューと未割り当てプールを触るのは `MidiEngineTask` だけなので、排他制御はしない。他のタスクから直接操作しない
 - `AddReclaimTarget()` の登録順は ch 昇順を維持し、調停順序 ch=15 → ch=0 を不変に保つ
 - 7.1 節の同音再利用経路で Retrigger を使うのは NoteVoice のみに限定する。CSM モードチャンネルの Note On はこの経路を通らない専用処理を持つ（[design_csm_frame.md](design_csm_frame.md) 参照）

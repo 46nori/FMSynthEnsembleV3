@@ -54,7 +54,7 @@ sequenceDiagram
 | 位置 | サイズ | 項目 | 範囲 | 内容 |
 |:-:|:-:|---|---|---|
 | 5 | 1 | version | 1 | フォーマットの版 |
-| 6 | 1 | bank | 1–127 | バンク LSB（MSB は 3 固定） |
+| 6 | 1 | bank | 1–127 | バンク LSB（MSB は 125 固定。`CSM_BANK_MSB`） |
 | 7 | 1 | program | 0–127 | Program Change の値 |
 | 8 | 1 | key_lo | 0–127 | キー範囲の下限 |
 | 9 | 1 | key_hi | key_lo–127 | キー範囲の上限 |

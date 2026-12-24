@@ -121,5 +121,5 @@ classDiagram
 | `MidiEvent` / `MidiControlEvent` | `MidiMessage.h` | Core 間転送用の固定長イベント |
 | `MidiParser` | `MidiParser.h/cpp` | バイト列 → `MidiEvent` 変換、SysEx / Realtime 判定 |
 | `MidiController` | `MidiController.h` | 対応 CC の番号と意味を集中管理し、Channel Voice の転送可否を判定 |
-| `MidiSysEx` | `MidiSysEx.h/cpp` | SysEx を Profile Reset / Vendor Debug / Drop に分類 |
+| `MidiSysEx` | `MidiSysEx.h/cpp` | SysEx を Profile Reset / Vendor / Drop に分類 |
 | `MidiStreamAssembler` / `IMidiStreamSink` | `MidiStreamAssembler.h/cpp` | USBバイトストリームの組立（runningStatus・SysEx）。確定したイベント/SysExは`IMidiStreamSink`経由でapp層（`UsbMidiTask`）へ通知 |

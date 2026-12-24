@@ -17,7 +17,7 @@ Stop/Pause は単独で決めると、再生列の概念が入ったときに意
   - [4. 再生範囲](#4-再生範囲)
     - [4.1 All](#41-all)
     - [4.2 Playlist](#42-playlist)
-    - [4.3 Single（組み込みフィクスチャ）](#43-single組み込みフィクスチャ)
+    - [4.3 Single（1曲だけの範囲）](#43-single1曲だけの範囲)
   - [5. セッションと状態遷移](#5-セッションと状態遷移)
     - [5.1 コマンドごとの動作](#51-コマンドごとの動作)
     - [5.2 曲の終了時の動作](#52-曲の終了時の動作)
@@ -38,7 +38,7 @@ Stop/Pause は単独で決めると、再生列の概念が入ったときに意
 
 | 用語 | 意味 |
 |---|---|
-| 範囲（scope） | 再生列の対象となるファイル集合。`All`（SDカード全体）、`Playlist`（`playlist`フォルダ内）、`Single`（組み込みフィクスチャ1件） |
+| 範囲（scope） | 再生列の対象となるファイル集合。`All`（SDカード全体）、`Playlist`（`playlist`フォルダ内）、`Single`（1曲だけ。組み込みフィクスチャと、`All`の上限を超えたファイル） |
 | セッション | 1回の連続再生。範囲・順序・カーソル（現在位置）を持つ。再生を開始すると作られ、終了すると破棄される |
 | 順序 | セッション中の再生順。シャッフルOffなら範囲内の自然順、Onなら並べ替えた順列 |
 | カーソル | 順序の中で現在再生している位置 |
@@ -81,7 +81,7 @@ flowchart LR
 
 | コマンド | 引数 | 動作 |
 |---|---|---|
-| `Play` | 位置（`Ls`の連番） | 範囲`All`（フィクスチャの連番なら`Single`）で新しいセッションを開始し、その位置から再生する |
+| `Play` | 位置（`Ls`の連番） | 範囲`All`（フィクスチャの連番か、`All`の上限を超えた連番なら`Single`）で新しいセッションを開始し、その位置から再生する |
 | `PlayPlaylist` | 位置 | 範囲`Playlist`で新しいセッションを開始し、その位置から再生する |
 | `Stop` | なし | セッションを終了して`Idle`へ戻る |
 | `Pause` / `Resume` | なし | 無音で保持 / 無音から再開する |
@@ -93,7 +93,7 @@ flowchart LR
 | `SetDefaultTempoScale` | 倍率（%、50〜200） | 曲の開始時に読み込むテンポ倍率（既定倍率）を設定する。範囲外は無視する |
 | `SelectToneSet` | 位置（0は内蔵） | 音色セットを切り替える。再生中の SMF は読み込み後に続きから再生する（[design_tone_bank.md](../synth/design_tone_bank.md#3-音色セットの選択と読み込み)） |
 | `ToneList` | なし | 音色セットの一覧を出力する |
-| `Ls` / `Mount` | なし | 従来どおり |
+| `Ls` / `Mount` | なし | SMF の一覧を出力する / SD カードをマウントし直す（[design_smf_player.md 4章](design_smf_player.md#4-smfplayertask-への指示)） |
 
 `SetRepeat`・`SetShuffle`・`SetPlaybackMode`・`SetDefaultTempoScale`はグローバル設定で、セッションの有無に関わらず保持する。電源投入時は Repeat=Off、Shuffle=Off、PlaybackMode=Single、既定倍率=100% とし、永続化はしない。
 
@@ -101,7 +101,7 @@ Debugger からは`play <n>`（Play）、`pl <n>`（PlayPlaylist）、`stop`/`pa
 
 ### 3.2 コマンドキュー
 
-従来の`SmfCommandMailbox`は1件だけを保持し、後から来たコマンドが先のコマンドを上書きする。Stop 直後の Play のような連続操作や、Next の連打で取りこぼしが起きうるため、コマンドを深さ`kCommandQueueDepth`（8）の固定長リングバッファに積む。`SmfPlayerTask`は通知で起床したとき、積まれているコマンドをすべて順に処理する。満杯のときは新しいコマンドを捨てる。人の操作とデバッガ入力の速度では、実際に満杯になることは想定しない。
+コマンドは深さ`kCommandQueueDepth`（8）の固定長リングバッファに積む。1件だけの保持では、Stop 直後の Play のような連続操作や、Next の連打を取りこぼすためである。`SmfPlayerTask`は通知で起床したとき、積まれているコマンドをすべて順に処理する。満杯のときは新しいコマンドを捨てる。人の操作とデバッガ入力の速度では、実際に満杯になることは想定しない。
 
 ### 3.3 状態スナップショット
 
@@ -128,7 +128,7 @@ UI は`SmfPlayer::GetStatus()`で、次の内容を持つ`SmfPlayer::Status`を�
 
 - 曲数の上限は`MENU_MAX_SMF_FILES`（255）。LCDの Play SMF 一覧と同じ集合になる。
 - `playlist`フォルダ内のファイルも`All`に含まれる。`All`と`Playlist`の重複は許容する。
-- 位置からパスへの解決は、従来の`Play <index>`と同じく走査のやり直しで行い、キャッシュしない（[design_smf_player.md 4.2](design_smf_player.md#42-lsとインデックス指定)）。曲が変わるたびに走査が1回入るため、曲間の空きにその時間が乗る。`Play`でセッションを開始するときは、範囲の曲数を得るために全ファイルを走査する。
+- 位置からパスへの解決は、走査のやり直しで行い、キャッシュしない（[design_smf_player.md 4.2](design_smf_player.md#42-lsとインデックス指定)）。曲が変わるたびに走査が1回入るため、曲間の空きにその時間が乗る。`Play`でセッションを開始するときは、範囲の曲数を得るために全ファイルを走査する。
 - 連番が`MENU_MAX_SMF_FILES`を超えるファイルを`Play`で指定したときは、範囲`Single`の1曲として再生する。
 
 ### 4.2 Playlist
@@ -137,16 +137,16 @@ SDボリューム直下の`playlist`フォルダ（`0:/playlist`）の直下に�
 
 - **順序**: ファイル名の昇順。比較はASCII範囲で大文字小文字を区別せず、同値ならバイト順にする。FatFs のディレクトリ順は名前順ではないため、列挙時に並べ替える。
 - **`ForEachPlaylistFile(visitor, context)`**: `ForEachSmfFile`と同じ形のAPIで、`playlist`フォルダを読み、名前昇順にして、順番に visitor を呼ぶ。位置は1始まり。内部に固定長の作業表を持ち、これに名前を集めて並べ替える。フォルダが無い、または空なら visitor は呼ばれない。
-- **上限**: `Platform::kPlaylistMaxFiles`（`smf_directory.h`、64）件。ファイル名は`Platform::kPlaylistNameMax`（63バイト、UTF-8）まで。超えたファイル、および名前が長すぎるファイルは列挙から外れる（[9章](#9-リソースと制約)）。`platform`は`app`の`config.h`に依存できないため、定数は`platform`側に置く。
+- **上限**: `Platform::kPlaylistMaxFiles`（`smf_directory.h`、64）件。ファイル名は`Platform::kPlaylistNameMax`（63バイト、UTF-8）まで。超えたファイル、および名前が長すぎるファイルは列挙から外れる（[9章](#9-リソースと制約)）。
 - 位置からパスへの解決は、`ForEachPlaylistFile`で位置Nまで走査して行う。
 
-### 4.3 Single（組み込みフィクスチャ）
+### 4.3 Single（1曲だけの範囲）
 
-`Play`の連番がSD側の総数を超えた場合の組み込みフィクスチャ（[design_smf_player.md 4.2](design_smf_player.md#42-lsとインデックス指定)）は、大きさ1の範囲`Single`として扱う。`Next`/`Prev`は移動先が無く、曲の終了時はリピートモードだけに従う（Off なら終了、One/Loop なら繰り返す）。
+組み込みフィクスチャ（`Play`の連番がSD側の総数を超えた場合。[design_smf_player.md 4.2](design_smf_player.md#42-lsとインデックス指定)）と、連番が`MENU_MAX_SMF_FILES`を超えるファイルは、大きさ1の範囲`Single`として扱う。`Next`/`Prev`は移動先が無く、曲の終了時はリピートモードだけに従う（Off なら終了、One/Loop なら繰り返す）。
 
 ## 5. セッションと状態遷移
 
-再生状態は従来の`Idle`/`Playing`/`Paused`を維持し、セッションはそれとは別に「あるか無いか」を持つ。`Playing`/`Paused`のときは必ずセッションがあり、`Idle`のときは無い。
+再生状態は`Idle`/`Playing`/`Paused`の3つで、セッションはそれとは別に「あるか無いか」を持つ。`Playing`/`Paused`のときは必ずセッションがあり、`Idle`のときは無い。
 
 ```mermaid
 stateDiagram-v2
@@ -275,13 +275,11 @@ Next/Prev の動作は PlaybackMode に依存しない（常に順序上の移�
 
 ## 7. LCD への通知
 
-曲が切り替わるたびに`InfoScreen::NotifyPlay()`を呼び、ステータス行に新しい曲名を出す（曲名が判明した時点でも従来どおり呼ぶ）。
+曲が切り替わるたびに`InfoScreen::NotifyTrackStart()`を呼び、前の曲の曲名を消して`Playing`を表示する。新しい曲の曲名（Track Name）が判明した時点で`InfoScreen::NotifyPlay()`を呼び、ステータス行に曲名を出す。
 
-曲が切り替わるたびに`InfoScreen::NotifyTrackStart()`を呼ぶ。前の曲の曲名表示を消し、新しい曲の曲名が判明するまでは`Playing`を表示する。
+`InfoScreen::NotifyStop()`は、**セッションが終了して`Idle`に戻ったとき**にだけ呼ぶ。次の曲へ続く曲の終了では呼ばない。呼ばないと、曲間でステータス行が「停止」を経由してちらつく。`Stop`コマンド（手動停止）もセッションの終了なので`NotifyStop`を呼ぶ。
 
-`InfoScreen::NotifyStop()`は、**セッションが終了して`Idle`に戻ったとき**にだけ呼ぶ。次の曲へ続く曲の終了では呼ばない。呼ばないと、曲間でステータス行が「停止」を経由してちらつく。従来は`Stop`コマンド（手動停止）で`NotifyStop`を発行せず、演奏イベントが5秒途絶えたタイムアウトに任せていたが、`Stop`もセッションの終了として`NotifyStop`を呼ぶ。
-
-エラーの通知は従来の`NotifyError`（[design_display_menu.md 7.1](../display/design_display_menu.md#71-演奏状態の表示)）を使う。ステータス行の通知は1件しか保持されず後の通知が前を上書きするため、連続失敗でセッションが終了したときは、エラー表示を残すために`NotifyStop`を呼ばない（エラー表示は従来どおり5秒で消える）。
+エラーの通知には`NotifyError`（[design_display_menu.md 7.1](../display/design_display_menu.md#71-演奏状態の表示)）を使う。ステータス行の通知は1件しか保持されず後の通知が前を上書きするため、連続失敗でセッションが終了したときは、エラー表示を残すために`NotifyStop`を呼ばない（エラー表示は5秒で消える）。
 
 SMF再生中（`Playing`/`Paused`）は、演奏イベントが5秒途絶えてもステータス行を消さない。休符やPauseで曲名が消えるのを避けるため、演奏イベント途絶のタイムアウトは`Idle`のときだけ働く。
 
@@ -359,7 +357,6 @@ Home は6項目で、先頭3行が表示され、DOWNで Play Options / Tone Set
 - **Prev**: 曲の先頭へ戻る動作は無い。Repeat=Off で順序の先頭にいるときの Prev は、現在の曲を最初から再生し直す。
 - **テンポ倍率の刻み**: UIは5%刻み。`SetTempoScale`自体は範囲内の任意の整数%を受け付ける。
 - **モードの永続化**: しない。電源投入のたびに Repeat=Off、Shuffle=Off、PlaybackMode=Single、既定テンポ倍率=100% から始まる。
-- **`src/smf/`の責務**: `PlaybackSequence`の追加により、`smf/`は「SMFファイルの解釈」に加えて「再生順序の決定」を持つ。どちらもpico-sdk・FreeRTOS・ドライバに依存しない純粋ロジックであり、依存制約は変わらない（[architecture.md](../architecture/architecture.md)）。
 
 ## 10. 関連ドキュメント
 

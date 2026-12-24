@@ -115,6 +115,7 @@ MIDI バイト列の解釈と転送先決定を担うレイヤ。[Single Parse R
 | `MidiParser.h/cpp` | MIDI バイト列を `MidiEvent` に変換 (`TryParseEvent`)。SysEx / Realtime の判定補助関数を提供 |
 | `MidiController.h` | 対応 CC の番号と意味 (`MidiControllerAction`) を集約し、Channel Voice の転送可否を判定 |
 | `MidiSysEx.h/cpp` | SysEx を Profile Reset / Vendor / Drop に分類 |
+| `MidiStreamAssembler.h/cpp` | バイトストリームからメッセージを組み立てる（ランニングステータス、SysEx）。結果は `IMidiStreamSink` で app に渡す |
 
 **ルール**: `pico-sdk`・FreeRTOS・ドライバ層に依存しない。`MidiMessage.h` の型のみを依存関係として持ち、`app/` から利用される。
 
@@ -152,11 +153,14 @@ synth/
 ├── channel/                   MIDI チャンネルの抽象化 (Note/Rhythm)
 │   ├── MidiChannel            チャンネル基底クラス
 │   ├── NoteChannel            Note チャンネル
-│   └── RhythmChannel          Rhythm チャンネル
+│   ├── RhythmChannel          Rhythm チャンネル
+│   ├── SsgPercussion          SSG で鳴らす打楽器の発音とエンベロープ
+│   └── SsgPercussionTones.cpp SSG の打楽器の音色データ
 └── voice/                     Voice（発音単位）の抽象化
     ├── Voice                  Voice 基底クラス
     ├── VoiceAllocator         Voice の動的割り当て
     ├── IVoiceReclaimable.h    Voice 回収インターフェース
+    ├── ICsmEventSink.h        CSM の開始・停止の送信先インターフェース
     ├── NoteVoice              FM Note Voice
     ├── CsmVoice               CSM（複合正弦波音声合成）Voice
     └── csm/                   CSM の再生データ
@@ -194,6 +198,8 @@ synth/
 | ファイル | 役割 |
 |---------|------|
 | `OpnBase.h/cpp` | YM2203/YM2608/YMF288 共通インターフェース（抽象基底クラス） |
+| `OpnFeatures.h` | チップごとに有無が分かれる機能のインターフェース（`IRhythm`、`IIoPort`、`ILfo`） |
+| `OpnRhythm.h` / `OpnSsgIoPort.h` / `OpnLfo.h` | 上のインターフェースの実装（リズム音源、I/O ポート、ハードウェア LFO） |
 | `YM2203.h/cpp` | YM2203 固有実装（FM 3ch + SSG） |
 | `YM2608.h/cpp` | YM2608 固有実装（FM 6ch + Rhythm + SSG + LFO） |
 | `YMF288.h/cpp` | YMF288 固有実装（FM 6ch + Rhythm + SSG + LFO、I/O ポートなし） |
@@ -211,7 +217,7 @@ RW1063-0A 互換の I2C キャラクタ LCD（ACM2004D-FLW-FBW-IIC）を制御�
 
 #### drivers/storage/
 
-`hw_config.c` に SD カードの SPI ピン設定を記述する。no-OS-FatFS ライブラリが提供するコールバック構造体を実装する形式。
+`hw_config.c` に SD カードの SPI ピン設定を記述する。no-OS-FatFS ライブラリが提供するコールバック構造体を実装する形式。`ffconf.h` は FatFs の設定で、ライブラリ同梱のものより先に読まれる（変えた値は [design_smf_player.md](../smf/design_smf_player.md) 参照）。
 
 SD カードは SPI でのみ接続するので、no-OS-FatFS の SDIO ドライバ（`sd_driver/SDIO/*.c`）はビルドしない。SDIO ドライバは ZuluSCSI-firmware（GPL-3.0-or-later）由来で、使わないコードをファームに含めないためである（[ADR 0004](../ADR/0004-exclude-sdio-driver.md)）。`extern/CMakeLists.txt` で上流ターゲットのソース一覧から外し、共通部（`sd_card.c`）が参照する `sd_sdio_ctor()` と `rp2040_sdio_get_sd_status()` は `sdio_disabled.c` で定義する。どちらも SPI 接続のカードでは呼ばれない。
 

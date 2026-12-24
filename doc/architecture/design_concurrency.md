@@ -339,4 +339,4 @@ Core1 上の複数タスクから FM バスへ書き込むが、`opn_piolib` の
 | MIDI 音が出ない | OPN への書き込みが Core0 から行われている | Single Writer Rule 違反の確認 |
 | Reset が効かない | MidiEngineTask が完全ブロック中 | Queue Full 時は `gPendingReset` フォールバック（`std::atomic<bool>`）で保護済み。症状が続く場合は MidiEngineTask のスタックオーバーフロー・デッドロックを確認 |
 | Stack Overflow ハング | タスクスタック不足 | `vApplicationStackOverflowHook` でタスク名を記録し、スタックサイズを拡張 |
-| ビルドで FreeRTOS.h not found | platform ライブラリは FreeRTOS をリンクしない | FreeRTOS ヘッダが必要なファイルを FreeRTOS-Kernel をリンクするターゲット（app 等）に置く |
+| ビルドで FreeRTOS.h not found | FreeRTOS-Kernel をリンクしていないターゲットのファイルから include している | FreeRTOS に依存しないレイヤ（`midi`・`smf`・`drivers`）には書かない。それ以外では、`platform` をリンクするターゲットに置く |

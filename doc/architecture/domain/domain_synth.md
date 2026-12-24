@@ -232,7 +232,7 @@ classDiagram
 
     Voice <|-- NoteVoice
     Voice <|-- CsmVoice
-    VoiceAllocator o-- Voice : owns
+    VoiceAllocator o-- Voice : manages
     VoiceAllocator --> IVoiceReclaimable : cross-channel reclaim
     NoteVoice --> OpnBase : fm_set_*
     NoteVoice --> ToneBank : Resolve
@@ -262,5 +262,5 @@ classDiagram
 | `CsmUserBank` | `voice/csm/CsmUserBank.h/cpp` | SysEx で登録したフレーズの保持・検索・回収（[design_csm_user_bank.md](../../synth/design_csm_user_bank.md)）。`NoteChannel` は、鳴らすデータがあるかを `Contains()` で調べる |
 | `CsmSysExReceiver` | `voice/csm/CsmSysExReceiver.h/cpp` | 登録用 SysEx の解釈と転送の状態管理。送り元には関わらない |
 | `ToneSysExReceiver` | `tone/ToneSysExReceiver.h/cpp` | 音色の SysEx の解釈と転送の状態管理（[spec_tone_sysex.md](../../synth/spec_tone_sysex.md)） |
-| `VoiceAllocator` | `voice/VoiceAllocator.h/cpp` | Voice プール所有と横断調停（シングルトン） |
+| `VoiceAllocator` | `voice/VoiceAllocator.h/cpp` | 未割り当て Voice のプールと横断調停（シングルトン） |
 | `MidiPanelController` | `MidiPanelController.h/cpp` | `IMidiPanelDriver` API の仲介 |
