@@ -247,6 +247,13 @@ enum class PlayerState : uint8_t { Idle, Playing, Paused };
 // 開始処理を呼ぶ再帰を避けるため。
 enum class PendingEvent : uint8_t { None, TrackEnded, TrackFailed };
 
+// 曲の開始の結果
+enum class StartResult : uint8_t {
+    Started,
+    TrackFailed,  // この曲を開始できない。次の曲を試す
+    ScanFailed,   // SDカードを走査できない。どの曲も開始できない
+};
+
 class SmfPlayerRunner {
 public:
     explicit SmfPlayerRunner(IMidiStreamSink& sink) : assembler_(sink) {}
@@ -516,7 +523,6 @@ public:
             break;
         case SmfEventKind::EndOfTrack:
         case SmfEventKind::EndOfFile:
-        case SmfEventKind::FormatError:
             break;
         }
 
@@ -641,20 +647,23 @@ private:
         StartFromCursor();
     }
 
-    // 順序のカーソル位置の曲を開始する。開始できなければ次の曲へ進めて試し直し、
-    // 進める曲が無ければセッションを終了する
+    // 順序のカーソル位置の曲を開始する。開始できなければ失敗を記録するだけにして、
+    // 次の曲はProcessPending()で試す（続けて失敗する間も、Stopなどのコマンドを処理するため）。
+    // SDカードを走査できなければ、残りの曲は試さずにセッションを終了する
     void StartFromCursor() {
-        for (;;) {
-            if (StartCurrent()) {
-                PublishStatus();
+        switch (StartCurrent()) {
+        case StartResult::Started:
+            PublishStatus();
 #if BUILD_I2C_DISPLAY
-                InfoScreen::NotifyTrackStart();
+            InfoScreen::NotifyTrackStart();
 #endif
-                return;
-            }
-            if (!AdvanceAfterFailure()) {
-                return;
-            }
+            break;
+        case StartResult::TrackFailed:
+            pending_ = PendingEvent::TrackFailed;
+            break;
+        case StartResult::ScanFailed:
+            EndSession(false);
+            break;
         }
     }
 
@@ -671,7 +680,7 @@ private:
     }
 
     // カーソル位置の曲を、範囲に応じて位置からパスへ解決して開始する
-    bool StartCurrent() {
+    StartResult StartCurrent() {
         const uint16_t position = seq_.position();
         switch (scope_) {
         case SmfPlayer::Scope::All:
@@ -688,24 +697,25 @@ private:
 #if BUILD_I2C_DISPLAY
                 InfoScreen::NotifyError("SD: scan failed");
 #endif
-                return false;
+                return StartResult::ScanFailed;
             }
             if (!ctx.found) {
                 std::printf("smf: position %u not found\n", position);
 #if BUILD_I2C_DISPLAY
                 InfoScreen::NotifyError("SD: not found");
 #endif
-                return false;
+                return StartResult::TrackFailed;
             }
-            return PlaySdFile(ctx.found_path);
+            return PlaySdFile(ctx.found_path) ? StartResult::Started : StartResult::TrackFailed;
         }
         case SmfPlayer::Scope::Single:
-            if (single_fixture_ != 0) {
-                return PlayFixture(kFixtures[single_fixture_ - 1]);
+            if (single_fixture_ != 0 ? PlayFixture(kFixtures[single_fixture_ - 1])
+                                     : PlaySdFile(single_path_)) {
+                return StartResult::Started;
             }
-            return PlaySdFile(single_path_);
+            return StartResult::TrackFailed;
         }
-        return false;
+        return StartResult::TrackFailed;
     }
 
     // 曲の再生中にエラーを検知した。エラーを通知し、曲の終了として記録する
@@ -764,7 +774,8 @@ private:
 
         SmfByteSource* sources[kMaxSmfTracks];
         for (uint8_t i = 0; i < track_count; ++i) {
-            if (!sd_track_sources_[i].OpenAt(path, track_infos[i].start_offset)) {
+            if (!sd_track_sources_[i].OpenAt(path, track_infos[i].start_offset,
+                                              track_infos[i].end_offset)) {
                 std::printf("smf: cannot open track %u of %s\n", i, path);
 #if BUILD_I2C_DISPLAY
                 InfoScreen::NotifyError("SD: open failed");
@@ -808,7 +819,7 @@ private:
         SmfByteSource* sources[kMaxSmfTracks];
         for (uint8_t i = 0; i < track_count; ++i) {
             fixture_track_sources_[i] = SmfMemoryByteSource(
-                fixture.data, fixture.length, track_infos[i].start_offset);
+                fixture.data, track_infos[i].end_offset, track_infos[i].start_offset);
             sources[i] = &fixture_track_sources_[i];
         }
 

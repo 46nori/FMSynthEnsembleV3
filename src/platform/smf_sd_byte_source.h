@@ -6,6 +6,8 @@
 //
 #pragma once
 
+#include <cstdint>
+
 #include "ff.h"
 #include "SmfByteSource.h"
 
@@ -30,9 +32,10 @@ public:
      * @brief ファイルを開き、指定バイトオフセットへ1回だけ位置決めする
      * @param path SDボリューム上のパス（"0:/..."）
      * @param byte_offset 開始位置。0ならシークしない
+     * @param end_offset ここまで読んだらEndOfFileを返す位置。省略時はファイルの終わりまで読む
      * @return 成功すればtrue
      */
-    bool OpenAt(const char* path, uint32_t byte_offset);
+    bool OpenAt(const char* path, uint32_t byte_offset, uint32_t end_offset = UINT32_MAX);
 
     /** @brief 開いていれば閉じる。デストラクタからも呼ばれる */
     void Close();
@@ -45,6 +48,7 @@ public:
 private:
     FIL fil_{};
     bool open_ = false;
+    uint32_t remaining_ = 0;  // end_offsetまでの残りバイト数
     SmfByteSourceStatus status_ = SmfByteSourceStatus::Ok;
 };
 

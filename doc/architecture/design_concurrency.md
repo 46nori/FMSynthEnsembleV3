@@ -277,7 +277,7 @@ Queue Full への耐性: Producer は `xQueueSend*(..., 0)` を使い、ブロ�
 
 CSM ユーザーバンクは、登録した大きなデータをキューで送らずに共有する。公開と回収の手順は [design_csm_user_bank.md](../synth/design_csm_user_bank.md#7-並行性と所有権) に書く。
 
-音色バンクを読み込み直すときは、書き込むタスク（SmfPlayerTask か UsbMidiTask）が `ToneBankUnload` を `gMidiControlQueue` に送り、`gToneBankUnloadSeq` が進むのを待ってから書き換える（[design_tone_bank.md](../synth/design_tone_bank.md#3-音色セットの選択と読み込み)）。
+音色バンクを読み込み直すときは、書き込むタスク（SmfPlayerTask か UsbMidiTask）が `ToneBankUnload` を `gMidiControlQueue` に送り、`gToneBankUnloadSeq` が送った数に追いつくのを待ってから書き換える（[design_tone_bank.md](../synth/design_tone_bank.md#3-音色セットの選択と読み込み)）。
 
 ---
 

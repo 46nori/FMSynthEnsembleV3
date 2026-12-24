@@ -19,7 +19,7 @@
  *
  * 使い方:
  *   1. ScanChunks() で MThd と各 MTrk のチャンク境界だけを順次読みする（シーク不要）
- *   2. 呼び出し側が各トラックの開始位置へ位置決め済みの SmfByteSource を用意する
+ *   2. 呼び出し側が各トラックの範囲（start_offset〜end_offset）だけを読む SmfByteSource を用意する
  *   3. Begin() で再生を開始する
  *   4. NextEvent() を繰り返し呼び、返された delta_ticks ぶん待ってからイベントを処理する
  */
@@ -52,7 +52,7 @@ public:
     /**
      * @brief ScanChunks()の結果をもとに再生を開始する
      * @param[in] track_sources 各トラックの開始位置へ位置決め済みのSmfByteSource配列
-     *            （呼び出し側が寿命を保証すること。要素数はkMaxTracks以下）
+     *            （トラックの終わりでEndOfFileを返すこと。呼び出し側が寿命を保証すること。要素数はkMaxTracks以下）
      * @param[in] track_count track_sourcesの要素数
      * @return 各トラックの先頭イベントを1件も読めなければfalse
      */

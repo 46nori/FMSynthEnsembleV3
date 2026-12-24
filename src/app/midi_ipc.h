@@ -58,7 +58,7 @@ extern std::atomic<uint8_t> gPendingResetProfile;
 // ROM の音色セットの固定をやめるときにも使う
 extern std::atomic<uint8_t> gLatestResetProfile;
 
-// MidiEngineTask が ToneBankUnload を処理するたびに +1 する。要求側はこの変化で完了を知る
+// MidiEngineTask が ToneBankUnload を処理するたびに +1 する。要求側は送った数と比べて完了を知る
 extern std::atomic<uint32_t> gToneBankUnloadSeq;
 
 #if ENABLE_MIDI_TIMING_STATS

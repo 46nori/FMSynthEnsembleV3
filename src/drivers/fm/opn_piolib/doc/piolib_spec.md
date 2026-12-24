@@ -76,7 +76,7 @@ PIO がバスサイクルを最後まで実行するため、CPU がストロー
 
 | 項目 | 制約 | システム仕様との対応 |
 | --- | --- | --- |
-| チップ | `FM_DEVICE_YM2203`, `FM_DEVICE_YM2608` | YM2203 @ 4 MHz、YM2608 @ 8 MHz |
+| チップ | `FM_DEVICE_YM2203`, `FM_DEVICE_YM2608`, `FM_DEVICE_YMF288` | YM2203 @ 4 MHz、YM2608 / YMF288 @ 8 MHz |
 | `chip_id` | 0–3 | CS1/CS0 の 2bit → FM 音源 #0–#3（`spec_system.md` の CS 表） |
 | GPIO | `FM_GPIO_D0`–`FM_GPIO_RD`（2–15） | FM 音源 LSI 接続表と同一 |
 | PIO 配置 | 呼び出し側が `pio` / `sm` を指定 | 本プロジェクトは `pio0`, SM0（`Platform::SetupFmModules`） |
@@ -212,7 +212,7 @@ typedef struct {
     fm_chip_id_t         chip_id;
     fm_device_type_t     device_type;
     fm_master_clock_hz_t master_clock_hz;
-    fm_wait_table_t      wait_table;  /* w0, w17, w47, w83, w576 */
+    fm_wait_table_t      wait_table;  /* w0, w17, w47, w83, w576, w_key */
     fm_bus_t            *bus;
 } fm_device_t;
 ```
@@ -243,7 +243,7 @@ $$
 count = \max\left(\left\lfloor N_{\phi M} \times \frac{f_{PIO}}{f_{\phi M}} \right\rfloor - 1,\ 0\right)
 $$
 
-`fm_device_init()` で `{0, 17, 47, 83, 576}` を前計算し、`write_reg()` は表引きのみ行う。
+`fm_device_init()` で `{0, 17, 47, 83, 576}` と `0x28` 用の値（`w_key`。YMF288 は 192、他は 83）を前計算し、`write_reg()` は表引きのみ行う。
 
 ### 7.4 読み出し Tacc
 
@@ -488,7 +488,7 @@ W1:
 | 0 | 0x00–0x0f | 17 |
 | 1 | 0x00–0x10 | 0 |
 | 0 | 0x10–0x1d | 17 |
-| 0/1 | 0x21–0xb6 | 17 |
+| 0/1 | 0x20–0xb6 | 17 |
 
 W2:
 
@@ -498,10 +498,13 @@ W2:
 | 1 | 0x00–0x10 | 0 |
 | 0 | 0x10 | 576 |
 | 0 | 0x11–0x1d | 83 |
-| 0/1 | 0x21–0x9e | 83 |
+| 0/1 | 0x20–0x9e（0x28 を除く） | 83 |
+| 0/1 | 0x28 | 83（YMF288 は 192） |
 | 0/1 | 0xa0–0xb6 | 47 |
 
 SSG（A1=0, 0x00–0x0f）は YM2608 / YM2203 のデータシートでは W1=W2=0 だが、全チップに FM と同じ 17 サイクルを当てる。YMF288 はアドレスライト後・データライト後とも 15 サイクル要る（YMF288 データシート 5-5-2）。YM2608 も、待ち 0 で SSG を頻繁に書くと書き込みが失われることを実機で確認した。I/O PortA/B（0x0e/0x0f）は YM2608 / YM2203 でも、W1=0 だと直前に書き込んだ FM レジスタの値が反映されない。経緯は spec_opn.md の「SSG レジスタの待ち時間」。
+
+YMF288 のデータシート 5-5-2 が定める待ちは、`0x28` のデータライト後が 192 サイクル、`0x10` が 180 サイクル、ほかは 15 サイクルである。YM2608 の値を超えるのは `0x28` だけなので、そこだけチップで分ける。`0x20` は YMF288 のモード設定レジスタで、YM2203 / YM2608 では使わない。
 
 ### 10.3 `read_reg()` 対象
 

@@ -113,7 +113,9 @@ bool SelectToneSet(uint16_t position, void (*on_switch)(void*), void* context) {
         ToneBankNotify("Tone: busy");
         return false;
     }
-    on_switch(context);
+    if (on_switch != nullptr) {
+        on_switch(context);
+    }
 
     if (!LoadToneBank(found.path)) {
         ToneBankNotify("Tone: load failed");

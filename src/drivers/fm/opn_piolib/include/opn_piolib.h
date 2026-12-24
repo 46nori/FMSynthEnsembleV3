@@ -19,6 +19,7 @@ extern "C" {
 typedef enum {
     FM_DEVICE_YM2203,
     FM_DEVICE_YM2608,
+    FM_DEVICE_YMF288,
 } fm_device_type_t;
 
 typedef uint32_t fm_master_clock_hz_t;
@@ -26,7 +27,7 @@ typedef uint8_t  fm_chip_id_t;
 
 /* ---------------------------------------------------------------------------
  * Pre-computed wait count table (built once at fm_device_init())
- * Entries correspond to the 5 distinct W1/W2 φM cycle values in the spec.
+ * Entries correspond to the distinct W1/W2 φM cycle values in the spec.
  * --------------------------------------------------------------------------*/
 typedef struct {
     uint32_t w0;    /* N=0   – SSG / ADPCM */
@@ -34,6 +35,7 @@ typedef struct {
     uint32_t w47;   /* N=47  – FM F-Num data */
     uint32_t w83;   /* N=83  – FM/Rhythm data */
     uint32_t w576;  /* N=576 – Rhythm 0x10 data */
+    uint32_t w_key; /* FM Key On/Off (0x28) data: N=83, YMF288 は N=192 */
 } fm_wait_table_t;
 
 /* ---------------------------------------------------------------------------
@@ -95,7 +97,7 @@ void fm_bus_deinit(fm_bus_t *bus);
  * @param dev             Pointer to caller-allocated fm_device_t.
  * @param bus             Initialized fm_bus_t.
  * @param chip_id         Chip select index 0-3.
- * @param device_type     FM_DEVICE_YM2203 or FM_DEVICE_YM2608.
+ * @param device_type     FM_DEVICE_YM2203, FM_DEVICE_YM2608 or FM_DEVICE_YMF288.
  * @param master_clock_hz Actual master clock supplied to the chip (Hz).
  * @return  0 on success, -1 on invalid argument.
  */

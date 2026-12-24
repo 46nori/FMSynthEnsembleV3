@@ -150,12 +150,9 @@ SequenceStep PlaybackSequence::Advance(SequenceAdvance kind, uint32_t seed) {
             return SequenceStep::Finished;
         }
         // Continuous: 失敗時はRepeatモードに関係なく、範囲内の未試行曲を探すため先頭へ戻る。
-        // 全曲失敗の打ち切りは呼び出し側の連続失敗数で行う。
-        if (has_next) {
-            ++cursor_;
-            return SequenceStep::Moved;
-        }
-        WrapToStart(seed);
+        // 全曲失敗の打ち切りは呼び出し側の連続失敗数で行う。どの曲も1回ずつ試すように、
+        // シャッフルOnでもここでは順序を作り直さない。
+        cursor_ = has_next ? static_cast<uint16_t>(cursor_ + 1) : 0;
         return SequenceStep::Moved;
 
     case SequenceAdvance::UserNext:
