@@ -361,7 +361,7 @@ def build_sbom(args):
     comps = [dict(c) for c in catalog.COMPONENTS]
     by_key = {c["key"]: c for c in comps}
     file_roots = sorted(((os.path.realpath(env.root_of(c)), c["key"]) for c in comps
-                         if c["root"][0] != "toolchain"), key=lambda x: -len(x[0]))
+                         if c["root"][0] != "toolchain" and "files" not in c), key=lambda x: -len(x[0]))
     archive_owner = {a: c["key"] for c in comps for a in c.get("archives", [])}
 
     def owner(path):
@@ -397,6 +397,14 @@ def build_sbom(args):
         if a in archive_owner:
             occ[archive_owner[a]][a] = ("archive", None)
 
+    # 取り込んだデータはコンパイル対象に現れないので、定義表のファイルをそのまま記録する
+    for c in comps:
+        for rel in c.get("files", []):
+            path = os.path.join(env.root_of(c), rel)
+            if not os.path.isfile(path):
+                sys.exit(f"error: {c['key']}: {path} not found. Update scripts/sbom/catalog.py.")
+            occ[c["key"]][rel] = ("data", None)
+
     def presence(key):
         default = any(k == key for k, _ in base_items)
         per_variant = {o: any(k == key for k, _ in vi) for o, vi in var_items.items()}
@@ -407,6 +415,8 @@ def build_sbom(args):
             if occ[key]:
                 return "required", "linked in the default configuration"
             return "excluded", None
+        if by_key[key].get("files"):
+            return "required", "always"
         default, per_variant = presence(key)
         if default:
             absent = [o for o, p in per_variant.items() if not p]
@@ -478,7 +488,7 @@ def build_sbom(args):
             kind, cond = occ[key][rel_path]
             ctx = kind + (f"; only when {cond}" if cond else "")
             occurrences.append({"location": rel_path, "additionalContext": ctx})
-            if kind in ("source", "pio", "linker-script"):
+            if kind in ("source", "pio", "linker-script", "data"):
                 markers[file_license_marker(os.path.join(root, rel_path))] += 1
         if markers:
             props.append((PROP + "source-licenses",

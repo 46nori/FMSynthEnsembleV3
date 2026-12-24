@@ -1898,6 +1898,46 @@
     },
     {
       "type": "library",
+      "bom-ref": "component:fmmidi-tones",
+      "supplier": {
+        "name": "Yoshio Uno (yuno)"
+      },
+      "name": "fmmidi instrument data",
+      "scope": "required",
+      "licenses": [
+        {
+          "license": {
+            "id": "BSD-3-Clause",
+            "acknowledgement": "declared"
+          }
+        }
+      ],
+      "purl": "pkg:github/supercatexpert/fmmidi",
+      "properties": [
+        {
+          "name": "fmsynth:root",
+          "value": "repo:src/drivers/fm/tone"
+        },
+        {
+          "name": "fmsynth:condition",
+          "value": "always"
+        },
+        {
+          "name": "fmsynth:source-licenses",
+          "value": "none: 1"
+        }
+      ],
+      "evidence": {
+        "occurrences": [
+          {
+            "location": "tone_table.inc",
+            "additionalContext": "data"
+          }
+        ]
+      }
+    },
+    {
+      "type": "library",
       "bom-ref": "component:newlib",
       "supplier": {
         "name": "Red Hat, Inc. and contributors"
@@ -2013,6 +2053,7 @@
         "component:no-os-fatfs",
         "component:lcdmenu",
         "component:nju72343",
+        "component:fmmidi-tones",
         "component:newlib",
         "component:libgcc",
         "component:libstdcxx"

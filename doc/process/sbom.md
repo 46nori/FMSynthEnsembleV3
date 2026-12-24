@@ -74,11 +74,14 @@ flowchart TD
 | FreeRTOS | FreeRTOS-Kernel、RP2040 移植、Community-Supported-Ports と RP2350_ARM_NTZ 移植、Partner-Supported-Ports |
 | SD カード | no-OS-FatFS-SD-SDIO-SPI-RPi-Pico、FatFs、SDIO ドライバ、SPI ドライバ |
 | その他 extern | LcdMenu、NJU72343-library |
+| 取り込んだデータ | fmmidi の音色データ（`src/drivers/fm/tone/tone_table.inc`） |
 | ツールチェーン | newlib、libgcc、libstdc++ |
 
 ライセンスの判断（`licenses` / `license_name`）は `catalog.py` で人が行う。`gen_sbom.py` はコンパイルされるファイル先頭の `SPDX-License-Identifier` を走査し、件数を `fmsynth:source-licenses` に記録するだけで、宣言値は変えない。宣言と食い違うファイルがあれば、ここに現れる。
 
 `extern/submodules.lock` の submodule と pico-sdk の `.gitmodules` の submodule が `catalog.py` に登録されていないと、生成は失敗する。未登録の submodule のファイルは本体のコードと区別できず、SBOM から黙って漏れるためである。
+
+第三者のデータやコードをリポジトリに取り込んだ場合は、この検査の対象にならないので、`catalog.py` に `files` を持つコンポーネントとして登録する。`files` のファイルはコンパイル対象の一覧に現れないため、常にビルドに含まれるとみなし、ファイルがなければ生成が失敗する。ライセンス本文はファイル先頭のコメントから取る。
 
 ### 3.2 スコープと構成条件
 
@@ -98,7 +101,7 @@ flowchart TD
 { "location": "src/sd_driver/sd_card.c", "additionalContext": "source; only when BUILD_SD_CARD=ON" }
 ```
 
-種別は `source`、`include-dir`、`pio`、`linker-script`、`archive` のいずれか。
+種別は `source`、`include-dir`、`pio`、`linker-script`、`archive`、`data` のいずれか。
 
 ### 3.3 記録の粒度
 
@@ -130,6 +133,7 @@ git リポジトリを持つコンポーネントの `purl` は、コミット�
 
 - submodule や pico-sdk のバージョンを変えた
 - `catalog.py` を変えた
+- 第三者のデータやコードを取り込んだ（`catalog.py` への登録が必要で、忘れても CI では検出できない）
 - `fmse_build_option()` を追加・削除した、または既定値を変えた
 - CMake でリンクするライブラリやソースを変え、サードパーティのソース・インクルードディレクトリが増減した
 
@@ -185,6 +189,7 @@ scripts/sbom/impact.py tinyusb 0.21.0 --list-unused
 
 ## 5. 既知の制約
 
+- リポジトリに取り込んだ第三者のデータやコードは、`catalog.py` への登録漏れを自動では検出できない。
 - ツールチェーンのライブラリ（newlib・libgcc・libstdc++）は、既定構成のリンク結果だけで判定している。構成による違いは記録しない。
 - newlib のライセンス本文は NOTICES に載せず、`COPYING.NEWLIB` への参照だけにしている。newlib はファイルごとに異なる BSD 系ライセンスの集合で、リンクされたメンバーごとの表記は扱っていない。
 - no-OS-FatFS の SDIO ドライバ（`src/sd_driver/SDIO`）は、上流 README によれば ZuluSCSI-firmware（GPL-3.0-or-later）由来である。一方、上流リポジトリ全体は Apache-2.0 と宣言されている。SD カードは SPI でのみ接続するので、SDIO ドライバはビルドから外している（[architecture.md の drivers/storage/](../architecture/architecture.md#driversstorage)）。SBOM では `scope: excluded` とし、由来を `pedigree.ancestors` と `fmsynth:license-review` に記録している。SDIO 用の pio プログラム（`rp2040_sdio.pio`）は上流の CMake がヘッダを生成するが、どこからも使われずリンクされないので、SBOM でも除外される。

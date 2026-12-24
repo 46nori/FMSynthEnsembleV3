@@ -8,6 +8,10 @@ root の起点:
     sdk        PICO_SDK_PATH
     toolchain  クロスコンパイラのインストール先（ファイル単位ではなく、リンクされたアーカイブで判定する）
 
+files を持つコンポーネントは、リポジトリに取り込んだ第三者のデータを表す。root は置き場所のディレクトリで、
+files に挙げたファイルだけがこのコンポーネントに属する（同じディレクトリの本体のコードは含まない）。
+コンパイル対象の一覧に現れないので、常にビルドに含まれるとみなす。ファイルがなければ生成は失敗する。
+
 version の取り方:
     ("lock",)                         extern/submodules.lock の「バージョンの目安」列
     ("sdk",)                          pico_sdk_version.cmake
@@ -257,6 +261,21 @@ COMPONENTS = [
         "version": ("lock",),
         "licenses": ["MIT"],
         "license_texts": ["LICENSE"],
+    },
+
+    # ------------------------------------------------------- 取り込んだデータ
+    # fmmidi の音色を libOPNMIDI が WOPN に変換したもの（fm_banks/fmmidi.wopn）から、
+    # tools/gen_tone_table/ で生成してコミットしている
+    {
+        "key": "fmmidi-tones",
+        "name": "fmmidi instrument data",
+        "supplier": "Yoshio Uno (yuno)",
+        "root": ("repo", "src/drivers/fm/tone"),
+        "files": ["tone_table.inc"],
+        "purl": "pkg:github/supercatexpert/fmmidi",
+        "version": None,
+        "licenses": ["BSD-3-Clause"],
+        "license_texts": [("header", "tone_table.inc")],
     },
 
     # ------------------------------------------------------------- ツールチェーン
