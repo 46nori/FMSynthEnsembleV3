@@ -264,7 +264,7 @@ Queue Full への耐性: Producer は `xQueueSend*(..., 0)` を使い、ブロ�
 | CSM ユーザーバンクの登録表 | `UsbMidiTask` (Core0) | MidiEngineTask、CsmFrameTask (Core1) | 状態とアドレスを `std::atomic` で公開 |
 | CSM ユーザーバンクの使用中フレーズ（検索で選んだもの、発音中のもの） | MidiEngineTask、CsmFrameTask (Core1)。変数ごとに 1 タスク | `UsbMidiTask` (Core0) | `std::atomic` |
 | `gPendingReset` | `MidiIpcSendStreamReset`、`MidiIpcSendMidiControl` (Core0) / `MidiEngineTask` (Core1) | MidiEngineTask (Core1) | `std::atomic<bool>` |
-| `gListFilesRequest`（`smf_player_task.cpp` 内） | InfoScreenTask（起動時の一覧作成） | SmfPlayerTask (Core0) | `std::atomic` のポインタ。依頼の実体は呼び出し元のスタックにあり、`done` が立つまで呼び出し元が待つ |
+| `gListFilesRequest`（`smf_player_task.cpp` 内） | InfoScreenTask（一覧の作成） | SmfPlayerTask (Core0) | `std::atomic` のポインタ。依頼の実体は呼び出し元のスタックにあり、`done` が立つまで呼び出し元が待つ |
 | `gResetStatus` | MidiEngineTask (Core1) | InfoScreenTask (Core0) | `std::atomic<uint32_t>`。規格、音色セット、固定の有無を 1 語にまとめ、別の Reset の内容と混ざらないようにする。`gResetPulseSeq` を進める前に release で書き、変化を見てから acquire で読む |
 | `gPendingResetProfile` | `MidiIpcSendStreamReset` (Core0) / `MidiEngineTask` (Core1) | MidiEngineTask (Core1) | `std::atomic<uint8_t>` |
 | `gLatestResetProfile` | `MidiIpcSendStreamReset` (Core0) | MidiEngineTask (Core1) | `std::atomic<uint8_t>` |

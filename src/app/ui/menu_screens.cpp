@@ -9,7 +9,6 @@
 #include <vector>
 
 #include "ItemCommand.h"
-#include "ItemLabel.h"
 #include "ItemSubMenu.h"
 #include "LcdMenu.h"
 #include "MenuScreen.h"
@@ -63,11 +62,12 @@ MenuScreen* BuildRootScreen(const InfoScreenTaskContext& ctx) {
         ITEM_SUBMENU("Settings", settingsScreen),
     });
 #else
+    // 選べない項目（ItemLabel）だけの画面は、LcdMenu::setScreen()で開いても描画されない
     g_playSmfDisabledScreen = new MenuScreen(std::vector<MenuItem*>{
-        new ItemLabel("SD card disabled"),
+        ITEM_BASIC("SD card disabled"),
     });
     g_playlistDisabledScreen = new MenuScreen(std::vector<MenuItem*>{
-        new ItemLabel("SD card disabled"),
+        ITEM_BASIC("SD card disabled"),
     });
     g_rootScreen = new MenuScreen(std::vector<MenuItem*>{
         ITEM_SUBMENU("Play SMF", g_playSmfDisabledScreen),
@@ -96,6 +96,9 @@ void SyncAfterInput() {
         return;
     }
 #if BUILD_SD_CARD
+    if (RescanSdCard()) {
+        LoadToneFiles();
+    }
     SyncSmf();
 #endif
     SyncToneSet();

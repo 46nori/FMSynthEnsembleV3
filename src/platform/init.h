@@ -65,6 +65,15 @@ std::unique_ptr<FmSystem> SetupFmModules(Error* out_error = nullptr);
  * @return 成功すればtrue
  */
 bool RemountSdCard();
+
+/**
+ * @brief SDカードが応答するかを確かめ、応答しなければ再マウントする
+ * @details マウント済みのルートを開くf_opendir()はカードを読まずに成功するので、抜去や
+ *          挿し直しをその結果では検知できない。走査の前にこれを呼ぶ。
+ *          SmfPlayerTaskだけが呼ぶ。
+ * @return カードを使える状態ならtrue
+ */
+bool EnsureSdCardReady();
 #endif
 
 }  // namespace Platform

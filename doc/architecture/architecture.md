@@ -240,7 +240,7 @@ TinyUSB の `tud_task()` 呼び出しと MIDI ストリーム読み出し (`tud_
 
 | ファイル | 役割 |
 |---------|------|
-| `init.h/cpp` | プラットフォーム初期化・FM モジュール検出の公開 API と `FmSystem` 定義。起動直後に `VolumeController` 経由で NJU72343 を全チャンネルミュートする。`BUILD_SD_CARD=ON`時はSDカードのマウント・再マウント（`RemountSdCard()`）も担う |
+| `init.h/cpp` | プラットフォーム初期化・FM モジュール検出の公開 API と `FmSystem` 定義。起動直後に `VolumeController` 経由で NJU72343 を全チャンネルミュートする。`BUILD_SD_CARD=ON`時はSDカードのマウント・再マウント（`RemountSdCard()`、`EnsureSdCardReady()`）も担う |
 | `module_info.h` | Dock ごとのモジュール種類とリズムの有無（`ModuleInfo`）。`FmSystem` が保持し、app が FM ドライバに依存せずに構成を参照するために使う。`VolumeController` も `SetModuleInfo()` で同じ情報を受け取る |
 | `volume_controller.h/cpp` | NJU72343 電子ボリューム制御のボード固有ラッパー。PIO1/GPIO27/28 の所有と音量 API を提供する |
 | `isr.h/cpp` | GPIO 割り込みの登録・有効化 API（`FM_IRQ` 等） |
