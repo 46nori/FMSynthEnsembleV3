@@ -6,6 +6,7 @@
 //
 #include <algorithm>
 #include <cstdio>
+#include <iterator>
 #include "CsmVoice.h"
 #include "VoiceLimits.h"
 #include "config.h"
@@ -13,6 +14,13 @@
 #include "csm_ipc.h"
 #include "csm/BuiltinCsmPhrases.h"
 #include "csm/CsmUserBank.h"
+
+namespace {
+
+/** 最初に発音するフレームまでの、消音中のピッチ周期（Timer A の設定値、約 10ms） */
+constexpr uint16_t kLeadingSilenceTimerA = 468;
+
+}  // namespace
 
 CsmVoice::CsmVoice(std::array<OpnBase*, 4>& modules, int id)
     : Voice(true, id),  // CSM type
@@ -226,8 +234,9 @@ void CsmVoice::stop_playback_locked() {
     for (int d = 0; d < num_modules; d++) {
         OpnBase* opn = modules[dock_indices[d]];
         if (opn) {
-            opn->fm_turnoff_key(2);
+            // Key Off の後に Timer A のオーバーフローで Key ON されないよう、先にタイマを止める
             opn->set_timer_mode(0x30);
+            opn->fm_turnoff_key(2);
         }
     }
     isLastFrame  = false;
@@ -296,6 +305,8 @@ void CsmVoice::setupPhrase() {
     for (auto& tl : data.tl) {
         tl = 0x7f;
     }
+    data.timer_a = kLeadingSilenceTimerA;
+    prev_silent  = true;  // 再生開始の前は無音とみなす
 
     // このデータで使わないオペレータに、前に鳴らしたデータの音量を残さない
     muteOperators();
@@ -317,22 +328,33 @@ constexpr int32_t InterpolateValue(int32_t from, int32_t to, int step, int steps
 
 }  // namespace
 
+void CsmVoice::readNextFrame() {
+    // 補間の起点は直前のフレームの値（再生開始時は setupPhrase() の初期値）
+    from = data;
+    phrase_->ReadFrame(frame, target);
+
+    // 無音フレーム（timer_a が 0）のピッチと周波数には意味がないので、補間の起点にも目標にもしない。
+    // 0 を Timer A に書くと最長の約 18.4ms 周期で動き、次に発音するときの Key ON が遅れる。
+    const bool silent = (target.timer_a == 0);
+    if (silent) {
+        // 直前の値を保つ
+        target.timer_a = from.timer_a;
+        std::copy(std::begin(from.freq), std::end(from.freq), std::begin(target.freq));
+    } else if (prev_silent) {
+        // 最初の段から発音するフレームの値にする
+        from.timer_a = target.timer_a;
+        std::copy(std::begin(target.freq), std::end(target.freq), std::begin(from.freq));
+    }
+    prev_silent = silent;
+}
+
 void CsmVoice::interpolateStep() {
     const auto lerp = [this](int32_t start, int32_t end) {
         return InterpolateValue(start, end, interp_count, interpolate);
     };
 
     // ピッチ (Timer A)
-    //   無声フレームの 0 は Timer A の最長周期にあたり、ピッチ周期ではないので、
-    //   有声と無声の境界では補間しない。
-    //   有声→無声は最後の段まで有声のピッチを保ち、無声→有声は最初の段から有声のピッチにする。
-    if (target.timer_a == 0) {
-        data.timer_a = (interp_count == interpolate - 1) ? 0 : from.timer_a;
-    } else if (from.timer_a == 0) {
-        data.timer_a = target.timer_a;
-    } else {
-        data.timer_a = static_cast<uint16_t>(lerp(from.timer_a, target.timer_a));
-    }
+    data.timer_a = static_cast<uint16_t>(lerp(from.timer_a, target.timer_a));
 
     // 振幅 (Total Level) と周波数
     for (int j = 0; j < operators; j++) {
@@ -404,9 +426,7 @@ void CsmVoice::advanceContentStep() {
 
 void CsmVoice::update() {
     if (interp_count == 0) {
-        // 補間の起点は直前のフレームの値（再生開始時は setupPhrase() の初期値）
-        from = data;
-        phrase_->ReadFrame(frame, target);
+        readNextFrame();
     }
     // 最終フレームの補間を最後の段まで再生してから終了する
     isLastFrame = (frame == lastFrame) && (interp_count == interpolate - 1);

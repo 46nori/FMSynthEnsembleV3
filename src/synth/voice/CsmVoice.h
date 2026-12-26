@@ -32,6 +32,7 @@ private:
     CsmFrame data{};                     // チップへ書く値（補間後）
     CsmFrame from{};                     // 補間の起点（直前のフレームの値）
     CsmFrame target{};                   // 補間の目標（再生中のフレームの値）
+    bool prev_silent = true;             // 直前のフレームが無音
     bool running;
 
     // 最後に発音を依頼したデータの Note Off の動作。MidiEngineTask だけが読み書きする
@@ -205,6 +206,12 @@ private:
      * @brief 予約した全オペレータを消音する
      */
     void muteOperators();
+
+    /**
+     * @brief 次のフレームを読み、補間の起点と目標を決める
+     * @details 無音と発音の境目では TL だけを補間し、ピッチと周波数は発音する側の値を使う
+     */
+    void readNextFrame();
 
     void interpolateStep();
     void writeFrameParametersToModules();
