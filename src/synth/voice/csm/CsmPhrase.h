@@ -19,7 +19,7 @@ constexpr uint32_t kCsmTimerBCountMax = 256;
  * @details tl / freq は先頭から CSM 次数の数だけ有効。周波数の低い順に並ぶ
  */
 struct CsmFrame {
-    uint16_t timer_a;             // Timer A の設定値。0 は無声フレーム
+    uint16_t timer_a;             // Timer A の設定値。0 は無音フレーム（freq も使わない）
     uint8_t  tl[kCsmMaxOrder];    // Total Level
     uint16_t freq[kCsmMaxOrder];  // 周波数 (Hz)
 };
