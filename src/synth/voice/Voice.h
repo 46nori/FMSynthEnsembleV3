@@ -18,15 +18,19 @@ struct ChannelEffects {
     uint8_t vbdelay;      // 0..126 → vibrato delay
     uint8_t trdepth;      // 0..127 → tremolo depth (CC#92)
     int8_t  coarse_tune;  // semitones offset (optional)
+    uint8_t csm_align_note;  // 0: そのまま、1..127 → CSM の声の高さ (CC#16)
+    uint8_t csm_flatten;     // 64..127 → CSM の抑揚をなくす (CC#17)
 
     void Init() {
-        pbv         = 0;
-        pbs         = 2;  // デフォルト +/-2半音
-        vbrate      = 0;
-        vbdepth     = 0;
-        vbdelay     = 0;
-        trdepth     = 0;
-        coarse_tune = 0;
+        pbv            = 0;
+        pbs            = 2;  // デフォルト +/-2半音
+        vbrate         = 0;
+        vbdepth        = 0;
+        vbdelay        = 0;
+        trdepth        = 0;
+        coarse_tune    = 0;
+        csm_align_note = 0;
+        csm_flatten    = 0;
     }
 };
 

@@ -23,9 +23,10 @@ public:
     /**
      * @brief CSM再生開始をCsmFrameTaskへ依頼
      * @param phrase 再生データ。再生が終わるまで参照されるので、寿命は呼び出し側が保証する
+     * @param pitch  声の高さの補正
      */
     virtual void SignalCsmStart(const CsmPhrase& phrase, int note, int32_t program, int volume,
-                                uint8_t lr) = 0;
+                                uint8_t lr, const CsmPitchAdjust& pitch) = 0;
 
     /**
      * @brief CSM再生停止をCsmFrameTaskへ依頼

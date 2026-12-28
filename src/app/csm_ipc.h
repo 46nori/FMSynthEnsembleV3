@@ -25,6 +25,7 @@ struct CsmEvent {
     int32_t program;
     int volume;
     uint8_t lr;
+    CsmPitchAdjust pitch;
 };
 
 extern QueueHandle_t gCsmEventQueue;
@@ -63,7 +64,8 @@ void CsmSignalStop(void);
  * @brief MidiEngineTask から初回フレーム処理を依頼
  * @details MidiEngineTask からの初回CSMフレーム処理を開始
  */
-void CsmSignalStart(const CsmPhrase& phrase, int note, int32_t program, int volume, uint8_t lr);
+void CsmSignalStart(const CsmPhrase& phrase, int note, int32_t program, int volume, uint8_t lr,
+                    const CsmPitchAdjust& pitch);
 
 /**
  * @brief ICsmEventSink の実体（CsmSignalStart/Stopへ転送する）
@@ -73,7 +75,7 @@ void CsmSignalStart(const CsmPhrase& phrase, int note, int32_t program, int volu
 class CsmEventSink : public ICsmEventSink {
 public:
     void SignalCsmStart(const CsmPhrase& phrase, int note, int32_t program, int volume,
-                        uint8_t lr) override;
+                        uint8_t lr, const CsmPitchAdjust& pitch) override;
     void SignalCsmStop() override;
 };
 

@@ -145,6 +145,12 @@ void MidiChannel::SetPan(uint8_t val) {
 void MidiChannel::SetTremolo(uint8_t val) {
 }
 
+void MidiChannel::SetCsmAlignNote(uint8_t val) {
+}
+
+void MidiChannel::SetCsmFlatten(uint8_t val) {
+}
+
 void MidiChannel::BankSelect_MSB(uint8_t val) {
     bk_stg_msb = val;
 }

@@ -69,7 +69,7 @@ constexpr int MENU_MAX_SMF_FILES = 255;
 #define ENABLE_CSM_START_PREEMPT               1
 
 // CSM ユーザーバンクの容量
-//   CSM_USER_PHRASE_MAX  : 登録できるフレーズ数 (1-256)。1 件につき約 28 バイトの RAM を使う
+//   CSM_USER_PHRASE_MAX  : 登録できるフレーズ数 (1-256)。1 件につき約 32 バイトの RAM を使う
 //   CSM_USER_BLOCK_COUNT : データ領域のブロック数 (1-16383)。1 ブロックにつき約 242 バイトの RAM を使う
 // RP2040 は RAM が少ないので半分にする。PICO_RP2040 は pico-sdk をリンクするターゲットにだけ
 // 定義されるので、この 2 つを midi/ と smf/ から参照しないこと

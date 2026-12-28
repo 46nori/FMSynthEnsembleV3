@@ -38,11 +38,13 @@ void CsmFrameTask(void* param) {
 #if ENABLE_CSM_START_PREEMPT != 0
             if (event.generation >= activeGeneration) {
                 activeGeneration = event.generation;
-                voice->Start(*event.phrase, event.note, event.program, event.volume, event.lr);
+                voice->Start(*event.phrase, event.note, event.program, event.volume, event.lr,
+                             event.pitch);
                 CsmIpcNotifyStartProcessed(event.generation);
             }
 #else
-            voice->Start(*event.phrase, event.note, event.program, event.volume, event.lr);
+            voice->Start(*event.phrase, event.note, event.program, event.volume, event.lr,
+                         event.pitch);
 #endif
             break;
         case CsmEventType::Stop:

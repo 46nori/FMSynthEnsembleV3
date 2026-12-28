@@ -33,6 +33,12 @@ struct CsmPhraseParams {
     bool     stop_on_note_off;  // true:Note Off で止める, false:最後まで鳴らす
 };
 
+/** @brief 発音ごとに指定する声の高さの補正。固定ピッチのデータだけに効く */
+struct CsmPitchAdjust {
+    uint8_t align_note = 0;      // ピッチの中央値をそろえる Note No. (1-127)。0 は変えない
+    bool    flatten    = false;  // true:抑揚をなくし、有声フレームを同じ高さにする
+};
+
 /**
  * @brief 補間 1 段あたりの Timer B のカウント数を求める（1 カウント 288us、端数は切り上げ）
  * @param period_us   フレーム周期 (us)
@@ -63,10 +69,11 @@ public:
 
     /**
      * @brief 再生の開始を知らせる
-     * @param note MIDI Note No. (0-127)
+     * @param note  MIDI Note No. (0-127)
+     * @param pitch 声の高さの補正
      * @details EndUse() までの間、データを破棄してはならない。CsmFrameTask が呼ぶ
      */
-    virtual void BeginUse(int /*note*/) const {}
+    virtual void BeginUse(int /*note*/, const CsmPitchAdjust& /*pitch*/) const {}
 
     /** @brief 再生の終了を知らせる。CsmFrameTask が呼ぶ */
     virtual void EndUse() const {}

@@ -6,6 +6,7 @@
 //
 #include "CsmUserBank.h"
 
+#include <algorithm>
 #include <cassert>
 #include <cmath>
 #include <cstring>
@@ -19,15 +20,25 @@ uint16_t ReadU14(const uint8_t* p) {
     return static_cast<uint16_t>((p[0] << 7) | p[1]);
 }
 
-/** @brief 有声フレームのピッチ周期 (1024 - Timer A) を ratio 倍した Timer A の設定値を返す */
-uint16_t ScalePeriod(uint16_t timer_a, uint32_t ratio_q16) {
-    uint64_t count = (static_cast<uint64_t>(1024 - timer_a) * ratio_q16 + 0x8000) >> 16;
-    if (count < 1) {
-        count = 1;
-    } else if (count > 1023) {
-        count = 1023;  // Timer A の設定値 0 は無声フレームを表すので使わない
-    }
-    return static_cast<uint16_t>(1024 - count);
+/** ピッチ周期 (1024 - Timer A) の上限。Timer A の設定値 0 は無声フレームを表すので使わない */
+constexpr int kPeriodMax = 1023;
+
+constexpr uint32_t kRatioOne = 1u << 16;
+
+uint32_t ToRatio(float ratio) {
+    return static_cast<uint32_t>(ratio * kRatioOne + 0.5f);
+}
+
+/** @brief ピッチ周期を ratio 倍し、Timer A で表せる範囲に収める */
+uint16_t ScalePeriod(int period, uint32_t ratio_q16) {
+    const uint64_t count = (static_cast<uint64_t>(period) * ratio_q16 + 0x8000) >> 16;
+    return static_cast<uint16_t>(std::clamp<uint64_t>(count, 1, kPeriodMax));
+}
+
+/** @brief Note 番号の高さにあたるピッチ周期（Timer A のカウント数。1 カウントは 18us） */
+float NotePeriod(int note) {
+    constexpr float kA4Period = 1000000.f / 18 / 440;
+    return kA4Period * std::exp2f((69 - note) / 12.f);
 }
 
 }  // namespace
@@ -45,15 +56,23 @@ bool CsmUserBank::Phrase::Matches(int32_t bk_program, int note) const {
            a.key_lo <= note && note <= a.key_hi;
 }
 
-void CsmUserBank::Phrase::BeginUse(int note) const {
+void CsmUserBank::Phrase::BeginUse(int note, const CsmPitchAdjust& pitch) const {
     bank->playing_.store(this);
 
     Playback& pb    = bank->playback_;
     pb.block        = first_block;
     pb.block_frame  = 0;
-    pb.period_ratio = 1u << 16;
+    pb.period_ratio = kRatioOne;
+    pb.flat_period  = 0;
     if (relative_pitch) {
-        pb.period_ratio = static_cast<uint32_t>(std::exp2f((base_key - note) / 12.f) * 65536.f + 0.5f);
+        pb.period_ratio = ToRatio(std::exp2f((base_key - note) / 12.f));
+    } else if (median_period > 0) {
+        const float target = pitch.align_note != 0 ? NotePeriod(pitch.align_note) : median_period;
+        if (pitch.flatten) {
+            pb.flat_period = static_cast<uint16_t>(std::clamp(static_cast<int>(target + 0.5f), 1, kPeriodMax));
+        } else {
+            pb.period_ratio = ToRatio(target / median_period);
+        }
     }
 }
 
@@ -72,8 +91,10 @@ void CsmUserBank::Phrase::ReadFrame(int index, CsmFrame& frame) const {
     const int      n = params.csm_n;
     const uint8_t* p = &bank->blocks_[pb.block][(index - pb.block_frame) * FrameSize(n)];
     frame.timer_a    = ReadU14(p);
-    if (relative_pitch && frame.timer_a != 0) {
-        frame.timer_a = ScalePeriod(frame.timer_a, pb.period_ratio);
+    if (frame.timer_a != 0) {
+        const uint16_t period =
+            pb.flat_period != 0 ? pb.flat_period : ScalePeriod(1024 - frame.timer_a, pb.period_ratio);
+        frame.timer_a = static_cast<uint16_t>(1024 - period);
     }
     p += 2;
     for (int i = 0; i < n; ++i) {
@@ -171,6 +192,7 @@ void CsmUserBank::WriteNextBlock(const uint8_t* frames, int size) {
 
 void CsmUserBank::CommitLoad() {
     assert(loading_ != nullptr && loading_block_ == kNoBlock);
+    loading_->median_period = loading_->relative_pitch ? 0 : medianPeriod(*loading_);
     // 新しいフレーズを先に有効にして、どちらも見つからない瞬間を作らない
     loading_->state.store(State::Active);
     for (auto& phrase : phrases_) {
@@ -239,6 +261,56 @@ void CsmUserBank::freePhrase(Phrase& phrase) {
     free_head_        = phrase.first_block;
     free_blocks_ += count;
     phrase.state.store(State::Free);
+}
+
+float CsmUserBank::medianPeriod(const Phrase& phrase) const {
+    // limit 以下の周期の数を返し、limit を超える最小の周期を next に入れる
+    const auto scan = [&](int limit, int& next) {
+        const int size             = FrameSize(phrase.params.csm_n);
+        const int frames_per_block = FramesPerBlock(phrase.params.csm_n);
+        int       count            = 0;
+        int       remaining        = phrase.params.frame_count;
+        next                       = kPeriodMax + 1;
+        for (uint16_t block = phrase.first_block; block != kNoBlock; block = next_block_[block]) {
+            const uint8_t* p = blocks_[block];
+            for (int i = std::min(remaining, frames_per_block); i > 0; --i, p += size) {
+                const uint16_t timer_a = ReadU14(p);
+                if (timer_a == 0) {
+                    continue;
+                }
+                const int period = 1024 - timer_a;
+                if (period <= limit) {
+                    ++count;
+                } else if (period < next) {
+                    next = period;
+                }
+            }
+            remaining -= frames_per_block;
+        }
+        return count;
+    };
+
+    int       next   = 0;
+    const int voiced = scan(kPeriodMax, next);
+    if (voiced == 0) {
+        return 0;
+    }
+    // 並べ替えの作業領域を持たずに、中央（偶数個なら前側）の値を二分探索で求める
+    const int rank = (voiced + 1) / 2;
+    int       lo   = 1;
+    int       hi   = kPeriodMax;
+    while (lo < hi) {
+        const int mid = (lo + hi) / 2;
+        if (scan(mid, next) >= rank) {
+            hi = mid;
+        } else {
+            lo = mid + 1;
+        }
+    }
+    if (voiced % 2 != 0 || scan(lo, next) > rank) {
+        return static_cast<float>(lo);
+    }
+    return (lo + next) / 2.f;  // 偶数個なら、中央の 2 つの平均
 }
 
 int CsmUserBank::PhraseCount() const {

@@ -45,7 +45,7 @@ classDiagram
 
     class CsmEventSink {
         <<implements ICsmEventSink>>
-        +SignalCsmStart(phrase, note, program, volume, lr)
+        +SignalCsmStart(phrase, note, program, volume, lr, pitch)
         +SignalCsmStop()
     }
 

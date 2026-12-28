@@ -135,7 +135,7 @@ private:
     public:
         const CsmPhraseParams& GetParams() const override { return params; }
         void ReadFrame(int index, CsmFrame& frame) const override;
-        void BeginUse(int note) const override;
+        void BeginUse(int note, const CsmPitchAdjust& pitch) const override;
         void EndUse() const override;
         bool IsRevoked() const override { return state.load() == State::Erased; }
 
@@ -150,11 +150,13 @@ private:
         uint16_t        first_block    = 0;
         bool            relative_pitch = false;
         uint8_t         base_key       = 0;
+        float           median_period  = 0;  // 固定のとき、有声フレームのピッチ周期の中央値。なければ 0
     };
 
     /** 再生位置。CsmFrameTask だけが読み書きする */
     struct Playback {
         uint32_t period_ratio;  // ピッチ周期に掛ける比率 (Q16)
+        uint16_t flat_period;   // 0 以外なら、有声フレームのピッチ周期をこの値にする
         uint16_t block;         // 読み出し中のブロック
         int      block_frame;   // block の先頭のフレーム番号
     };
@@ -164,6 +166,7 @@ private:
 
     const Phrase* find(int32_t bk_program, int note) const;
     void          freePhrase(Phrase& phrase);
+    float         medianPeriod(const Phrase& phrase) const;
 
     Phrase   phrases_[CSM_USER_PHRASE_MAX];
     uint8_t  blocks_[CSM_USER_BLOCK_COUNT][kBlockSize];

@@ -137,6 +137,12 @@ uint16_t MidiProcessor::Exec(const MidiEvent& evt) {
         case MidiControllerAction::Tremolo:
             channel->SetTremolo(evt.data2);
             break;
+        case MidiControllerAction::CsmAlignNote:
+            channel->SetCsmAlignNote(evt.data2);
+            break;
+        case MidiControllerAction::CsmFlatten:
+            channel->SetCsmFlatten(evt.data2);
+            break;
         case MidiControllerAction::NrpnLsb:
             channel->NRPN_LSB(evt.data2);
             break;

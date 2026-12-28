@@ -99,19 +99,17 @@ void CsmVoice::SetVolume(int vol, int16_t trem_atten) {
 
 void CsmVoice::NoteOn(int note, int32_t bk_program, int volume, ChannelEffects& effect, uint8_t lr,
                       int16_t vib_cents, int16_t trem_atten) {
-    (void)effect;
     (void)vib_cents;
     (void)trem_atten;
     key = note;
-    (void)requestStart(note, bk_program, volume, lr);
+    (void)requestStart(note, bk_program, volume, lr, effect);
 }
 
 bool CsmVoice::TryRetrigger(int note, int32_t program, int vol, ChannelEffects& effect, uint8_t lr,
                             int16_t vib_cents, int16_t trem_atten) {
-    (void)effect;
     (void)vib_cents;
     (void)trem_atten;
-    if (!requestStart(note, program, vol, lr)) {
+    if (!requestStart(note, program, vol, lr, effect)) {
         return false;  // 前の発音が続くので、その Note Off を受けられるように key を変えない
     }
     key = note;
@@ -120,7 +118,7 @@ bool CsmVoice::TryRetrigger(int note, int32_t program, int vol, ChannelEffects& 
     return true;
 }
 
-bool CsmVoice::requestStart(int note, int32_t program, int vol, uint8_t lr) {
+bool CsmVoice::requestStart(int note, int32_t program, int vol, uint8_t lr, const ChannelEffects& effect) {
     CsmUserBank& bank = CsmUserBank::GetInstance();
     const CsmPhrase* phrase = bank.Select(program, note);
     if (phrase == nullptr) {
@@ -128,7 +126,8 @@ bool CsmVoice::requestStart(int note, int32_t program, int vol, uint8_t lr) {
     }
     stop_on_note_off_ = phrase->GetParams().stop_on_note_off;
     if (event_sink_) {
-        event_sink_->SignalCsmStart(*phrase, note, program, vol, lr);
+        event_sink_->SignalCsmStart(*phrase, note, program, vol, lr,
+                                    {effect.csm_align_note, effect.csm_flatten >= 64});
     }
     // CsmFrameTask は優先度が高いので、ここでは BeginUse() が済んでいる
     bank.ClearSelection();
@@ -196,7 +195,8 @@ void CsmVoice::UpdateFrame() {
     }
 }
 
-void CsmVoice::Start(const CsmPhrase& phrase, int note, int32_t program, int vol, uint8_t lr) {
+void CsmVoice::Start(const CsmPhrase& phrase, int note, int32_t program, int vol, uint8_t lr,
+                     const CsmPitchAdjust& pitch) {
     Stop();
     key = note;
     SetProgram(program);
@@ -204,7 +204,7 @@ void CsmVoice::Start(const CsmPhrase& phrase, int note, int32_t program, int vol
     SetPan(lr);
 
     phrase_ = &phrase;
-    phrase_->BeginUse(note);
+    phrase_->BeginUse(note, pitch);
     if (phrase_->IsRevoked()) {
         Stop();  // 発音を依頼してからここまでの間に消去された
         return;

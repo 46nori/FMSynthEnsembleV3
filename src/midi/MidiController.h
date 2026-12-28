@@ -18,6 +18,8 @@ enum class MidiControllerAction : uint8_t {
     Volume,
     Pan,
     Expression,
+    CsmAlignNote,
+    CsmFlatten,
     BankSelectLsb,
     DataEntryLsb,
     Hold1,
@@ -39,6 +41,8 @@ constexpr MidiControllerAction ClassifyMidiController(uint8_t controller) {
     case 7:   return MidiControllerAction::Volume;
     case 10:  return MidiControllerAction::Pan;
     case 11:  return MidiControllerAction::Expression;
+    case 16:  return MidiControllerAction::CsmAlignNote;
+    case 17:  return MidiControllerAction::CsmFlatten;
     case 32:  return MidiControllerAction::BankSelectLsb;
     case 38:  return MidiControllerAction::DataEntryLsb;
     case 64:  return MidiControllerAction::Hold1;

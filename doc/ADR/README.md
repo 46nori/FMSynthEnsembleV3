@@ -24,6 +24,7 @@
 | [0016](0016-stream-reset-in-midi-queue.md) | MIDI の流れに含まれる Reset を、演奏イベントと同じ FIFO で運ぶ | 採用 |
 | [0017](0017-smf-file-handle-per-track.md) | SMF のトラックごとに独立したファイルハンドルを持つ | 採用 |
 | [0018](0018-csm-data-from-sd-card.md) | CSM のデータを内蔵せず、SysEx と、同じバイト列を並べた SD カードのファイルから読み込む | 採用 |
+| [0019](0019-csm-pitch-align-at-playback.md) | CSM の声の高さを、発音するときに CC でそろえる | 採用 |
 
 ## 書き方
 

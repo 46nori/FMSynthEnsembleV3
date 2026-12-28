@@ -636,6 +636,14 @@ void NoteChannel::SetTremolo(uint8_t val) {
     }
 }
 
+void NoteChannel::SetCsmAlignNote(uint8_t val) {
+    effect.csm_align_note = val;
+}
+
+void NoteChannel::SetCsmFlatten(uint8_t val) {
+    effect.csm_flatten = val;
+}
+
 void NoteChannel::SetPan(uint8_t val) {
     if (pan != val) {
         if (val < 43) {

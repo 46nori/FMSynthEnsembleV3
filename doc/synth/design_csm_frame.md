@@ -117,7 +117,7 @@ sequenceDiagram
 
 再生データの終端・停止条件を満たせば CsmFrameTask 側で自動的に発音を停止する（フレーム終端・`stop_playback_locked` 等）。このループが CSM 再生中は Timer B に同期して繰り返される。
 
-通常の NoteOff は、再生データが持つ Note Off の動作（「最後まで」か「停止」）に従う。動作はフレーズの登録時に指定する（[design_csm_user_bank.md](design_csm_user_bank.md#63-note-off)）。一方 CC#120 All Sound Off / CC#123 All Note Off / チャンネル無効化 / `ForceOff` / `Reset` / ボイス奪取は、この動作に関わらず `SignalCsmStop()` を投入する。
+通常の NoteOff は、再生データが持つ Note Off の動作（「最後まで」か「停止」）に従う。動作はフレーズの登録時に指定する（[design_csm_user_bank.md](design_csm_user_bank.md#64-note-off)）。一方 CC#120 All Sound Off / CC#123 All Note Off / チャンネル無効化 / `ForceOff` / `Reset` / ボイス奪取は、この動作に関わらず `SignalCsmStop()` を投入する。
 
 ### 5.1 CSM 専用キューによる統合
 
@@ -127,7 +127,7 @@ sequenceDiagram
 |----------|---------|--------|--------------|
 | `FrameTick` | `CsmSignalFrameTick()` | ISR | Timer B 周期に相当する `UpdateFrame()` 用の 1 ステップ |
 | `Stop` | `CsmSignalStop()` | `CsmVoice::ForceOff` / `Reset`、および Note Off の動作が「停止」のデータの `NoteOff` | 再生中断・ボイス停止を CsmFrameTask に依頼（`voice->Stop()`） |
-| `Start` | `CsmSignalStart()` | `CsmVoice::NoteOn` | 最初のフレームの処理を含む再生開始の起動。再生データ（`CsmPhrase`）を渡す |
+| `Start` | `CsmSignalStart()` | `CsmVoice::NoteOn` | 最初のフレームの処理を含む再生開始の起動。再生データ（`CsmPhrase`）と、チャンネルの声の高さの補正（CC#16・CC#17）を渡す |
 
 待ち合わせには `CsmIpcReceive()` を使用する。FreeRTOS の `xQueueReceive()` でイベントを 1 件ずつ取り出し、1 タスクが一本の待機ループでティック・停止・開始をまとめて扱う。
 
@@ -247,7 +247,7 @@ CSM 次数が予約したオペレータ数より大きいデータは、並び�
 
 | パラメータ | 書き込む値 |
 |------------|------------|
-| Timer A | `timer_a` を、全ての予約 Dock に書く。無音のフレームの 0 は書かず、直前の値を保つ（[8.3 節](#83-フレーム間の補間)）。相対モードのフレーズでは、Note 番号に応じて変換した値を使う（[design_csm_user_bank.md](design_csm_user_bank.md#62-ピッチモード)） |
+| Timer A | `timer_a` を、全ての予約 Dock に書く。無音のフレームの 0 は書かず、直前の値を保つ（[8.3 節](#83-フレーム間の補間)）。相対モードのフレーズでは Note 番号に応じて、固定モードのフレーズでは CC#16・CC#17 に応じて変換した値を使う（[design_csm_user_bank.md](design_csm_user_bank.md#62-ピッチモード)） |
 | Total Level | `tl` を書く。ただし BLOCK 7 でも F-Number が収まらないオペレータは `0x7f`（消音） |
 | Block / F-Number | `freq` から換算する |
 

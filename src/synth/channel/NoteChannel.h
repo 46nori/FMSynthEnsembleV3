@@ -241,6 +241,20 @@ public:
     virtual void SetTremolo(uint8_t val) override;
 
     /**
+     * @brief CC#16 CSM の声の高さ
+     * @param val 0: データのまま、1-127: その Note 番号の高さにそろえる
+     * @details 発音中の Voice には反映しない（次回 Note On から適用）。CSM モード以外でも値を保持する
+     */
+    virtual void SetCsmAlignNote(uint8_t val) override;
+
+    /**
+     * @brief CC#17 CSM の抑揚
+     * @param val 0-63: 残す、64-127: 平らにする
+     * @details 反映の時点と保持は SetCsmAlignNote() と同じ
+     */
+    virtual void SetCsmFlatten(uint8_t val) override;
+
+    /**
      * @brief 現在の LFO 位相からビブラート偏差（セント）を算出する
      * @return 符号付きセント。vbdepth==0 のとき 0
      */
