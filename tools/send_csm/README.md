@@ -1,12 +1,17 @@
-# CSM Sender (send_csm.py)
+# CSM Sender (send_csm.py / make_csm_set.py)
 
-CSM データ（JSON）を SysEx に変換し、USB MIDI で FMSynthEnsembleV3 のユーザーバンクに登録するツール。
+CSM データ（JSON）を FMSynthEnsembleV3 のユーザーバンクに登録するためのツール。
+
+| ツール | 用途 |
+|---|---|
+| `send_csm.py` | JSON 1 つを SysEx に変換し、USB MIDI で登録する |
+| [`make_csm_set.py`](#sd-カード用のセットを作る-make_csm_setpy) | 複数の JSON を対応表（CSV）でまとめ、SD カードに置く `.syx` を 1 つ作る |
 
 SysEx の仕様は [spec_csm_sysex.md](../../doc/synth/spec_csm_sysex.md)、バンクとピッチモードの意味は [design_csm_user_bank.md](../../doc/synth/design_csm_user_bank.md) を参照。
 
 ## 導入
 
-Python 3.10 以上と、次のライブラリを使う。
+Python 3.10 以上と、次のライブラリを使う。`make_csm_set.py` だけを使うなら、ライブラリは要らない。
 
 ```bash
 pip install mido python-rtmidi
@@ -72,9 +77,67 @@ python3 send_csm.py --erase all
 - `.syx` ファイルは、つなげて 1 つのファイルにしてもよい。登録先はメッセージに含まれる
 - 入力ポートを開けないか、応答が返らない場合は、警告を表示して送信を続ける
 
+## SD カード用のセットを作る (make_csm_set.py)
+
+```bash
+# 対応表を検査し、割り当ての一覧を表示する
+python3 make_csm_set.py table.csv
+
+# .syx を書き出す
+python3 make_csm_set.py table.csv -o default.syx
+```
+
+できたファイルは SD カードの `csm` フォルダに置き、本体の CSM Set 画面で選ぶ。`default.syx` という名前にすると、起動時に自動で読み込まれる。
+
+### 対応表
+
+1 行がフレーズ 1 本である。1 行目には列名を書く。
+
+```csv
+file,bank,program,key,pitch,base_key
+a.json,0,0,36,fixed,
+i.json,0,0,37,fixed,
+ohayo.json,0,1,0-127,relative,60
+```
+
+この例では、Program 0 の Note 36 で「あ」、37 で「い」が鳴る。Program 1 ではどのキーでも「おはよう」が鳴り、キーで声の高さが変わる。
+
+| 列 | 内容 |
+|---|---|
+| `file` | [JSON](#json-形式) のパス。対応表のあるフォルダから探す |
+| `bank` | バンク LSB（0–127） |
+| `program` | Program Change の値（0–127）。1 から数えて表示する機器では、表示より 1 小さい値を書く |
+| `key` | キー範囲（`LO` か `LO-HI`） |
+| `pitch` | `fixed`（どのキーでも同じ高さ）か `relative`（キーで高さが変わる） |
+| `base_key` | `relative` の基準キー。このキーで、データのままの高さで鳴る。空なら、データのピッチの中央値に最も近い Note 番号にする。`fixed` では空にする |
+
+文字コードは UTF-8 で、表計算ソフトの「CSV UTF-8」形式でもよい。表計算ソフトは `1-12` のような `key` を日付に変えることがあるので、列の書式を文字列にしておく。
+
+### 引数
+
+| 引数 | 既定 | 内容 |
+|---|---|---|
+| `-o`, `--output FILE` | – | 出力する `.syx`。省略すると、検査と一覧の表示だけをする |
+| `--fixed-pitch NOTE` | – | `fixed` の行を、ピッチの中央値がこの Note 番号の高さになるように移す。抑揚は残る。音素片ごとの高さのばらつきをそろえるときに使う |
+| `--flatten` | – | 抑揚をなくし、すべての有声フレームを同じ高さにする。`relative` は基準キー、`fixed` は `--fixed-pitch` の高さ（省略時は中央値に最も近い Note 番号）になる。旋律を弾くときに使う |
+| `--note-off {play,stop}` | `play` | Note Off の動作。すべての行に適用する |
+| `--target {rp2350,rp2040}` | `rp2350` | 容量を調べる本機の種類。容量は `src/config.h` の既定値で調べる |
+
+行によって `--flatten` などを変えたいときは、対応表を分けて `.syx` を別々に作り、つなげて 1 つにする（`cat speech.syx melody.syx > default.syx`）。つなげた後の容量とキー範囲の重なりは調べられない。
+
+### 検査
+
+誤りがあれば、行番号を付けてまとめて表示し、`.syx` は書かない。
+
+- 値の範囲、JSON の内容
+- 同じ `bank`・`program` の中での、キー範囲の重なり。完全に同じ範囲も誤りとする
+- 本機の容量（ブロック数とフレーズ数）
+
+ピッチが本機で出せる範囲（約 54Hz 以上）に収まらないときは、警告を表示して範囲の端の高さにする。
+
 ## JSON 形式
 
-1 ファイルにフレーズ 1 本を書く。登録先のバンクやキーは含めず、引数で指定する。
+1 ファイルにフレーズ 1 本を書く。登録先のバンクやキーは含めず、引数か対応表で指定する。
 
 ```json
 {
