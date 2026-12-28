@@ -109,4 +109,5 @@ classDiagram
 | `Platform::DisplayWrite` 等 | `display.h/cpp` | I2C バスとキャラクタ LCD の所有・初期化（`BUILD_I2C_DISPLAY=ON` 時）。ステータス行用の書き込み API と LcdMenu 向け `CharacterDisplayInterface` を提供 |
 | `LcdCharacterDisplayAdapter` | `lcd_character_display_adapter.h/cpp` | LcdMenu の `CharacterDisplayInterface` を `drivers/display` で実装（[design_display_menu.md](../../display/design_display_menu.md#4-ディスプレイ側-characterdisplayinterfaceアダプタ)） |
 | FreeRTOS フック | `freertos_hooks.cpp` | スタックオーバーフロー・ヒープ枯渇時の記録 |
+| `CppHeapInfo` | `heap_info.h/cpp` | C++ のヒープの残量。デバッガの `stats` が表示する |
 | `FreeRTOSConfig.h` | — | FreeRTOS カーネル設定（[design_concurrency.md](../design_concurrency.md#6-freertos-設定)） |

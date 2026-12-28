@@ -187,7 +187,7 @@ CMake オプション `USB_MIDI_IRQ_DRIVEN` で TinyUSB の OSAL モードを切
 
 ### 3.5 DebugTask（Core0 固定）
 
-**役割**: Debugger コンソールコマンドの受付・実行。最低優先度で音源処理を妨げない。`stats` は、各タスクのスタックの最小残量（`uxTaskGetSystemState()`）と FreeRTOS ヒープの残量も表示する。
+**役割**: Debugger コンソールコマンドの受付・実行。最低優先度で音源処理を妨げない。`stats` は、各タスクのスタックの最小残量（`uxTaskGetSystemState()`）と、FreeRTOS と C++ のヒープの残量も表示する。
 
 ---
 

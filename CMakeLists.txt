@@ -196,6 +196,12 @@ if(USB_MIDI_IRQ_DRIVEN)
     target_compile_definitions(FMSynthEnsembleV3 PRIVATE CFG_TUSB_OS_INC_PATH=)
 endif()
 
+# 残りの RAM は、起動後に C++ のヒープ（new / malloc）で使う。実機での使用量は約 21KB で、SD カードの
+# ファイルが増えるとメニューの項目の分だけ増え、一覧の上限まで並ぶと 30〜38KB になる見積もりである。
+# 実際の残りはデバッガの stats で見られる
+include(cmake/check_free_ram.cmake)
+fmse_check_free_ram(FMSynthEnsembleV3 40)
+
 pico_add_extra_outputs(FMSynthEnsembleV3)
 
 # 静的ライブラリごとに SDK 等のソースが重複コンパイルされるのを防ぐ（全ターゲット定義後に呼ぶ）
