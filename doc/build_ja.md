@@ -94,6 +94,8 @@ cmake --preset default   # 初回、または CMakeLists / プリセット / ボ
 ninja -C build           # ソース変更のたび
 ```
 
+リンクのたびに、静的な変数を置いた後の RAM の残りを `Free RAM after static data` として表示する。ルート `CMakeLists.txt` の `fmse_check_free_ram()` に書いた下限を下回ると、ビルドが失敗して UF2 を作らない。残りの RAM は、起動後に C++ のヒープとして使う。起動後の残量は、デバッガの `stats` の `C++ heap` で見られる。
+
 `cmake --preset default` は `build/compile_commands.json` も生成する。clangd はリポジトリ直下の `.clangd` 経由でこれを読み、pico-sdk と ARM GCC の include パスを解決する。
 
 ### 2.3 書き込み

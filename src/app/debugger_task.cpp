@@ -19,6 +19,7 @@
 #include "NoteChannel.h"
 #include "OpnBase.h"
 #include "volume_controller.h"
+#include "heap_info.h"
 
 #if BUILD_SD_CARD
 #include "smf_player_task.h"
@@ -557,7 +558,7 @@ int c_vibrato(token_list* t) {
 /*********************************************************
  * Statistics
  *********************************************************/
-// 各タスクのスタックの最小残量と、FreeRTOSヒープの残量を表示する
+// 各タスクのスタックの最小残量と、FreeRTOSとC++のヒープの残量を表示する
 void PrintTaskStats() {
     constexpr UBaseType_t kMaxTasks = 16;
     static TaskStatus_t tasks[kMaxTasks];
@@ -572,6 +573,9 @@ void PrintTaskStats() {
                 static_cast<unsigned>(xPortGetFreeHeapSize()),
                 static_cast<unsigned>(xPortGetMinimumEverFreeHeapSize()),
                 static_cast<unsigned>(configTOTAL_HEAP_SIZE));
+    const Platform::CppHeapInfo heap = Platform::GetCppHeapInfo();
+    std::printf("C++ heap    : min free %u / %u\n", static_cast<unsigned>(heap.unused),
+                static_cast<unsigned>(heap.total));
 }
 
 int c_midi_stats(token_list* t) {

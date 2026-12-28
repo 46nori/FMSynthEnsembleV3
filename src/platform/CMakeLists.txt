@@ -3,6 +3,7 @@ add_library(platform STATIC
     isr.cpp
     volume_controller.cpp
     freertos_hooks.cpp
+    heap_info.cpp
 )
 if(BUILD_SD_CARD)
     target_sources(platform PRIVATE

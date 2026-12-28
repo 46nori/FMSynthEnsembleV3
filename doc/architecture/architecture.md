@@ -252,6 +252,7 @@ TinyUSB の `tud_task()` 呼び出しと MIDI ストリーム読み出し (`tud_
 | `lcd_character_display_adapter.h/cpp`（`BUILD_I2C_DISPLAY=ON`時） | LcdMenu の `CharacterDisplayInterface` を `drivers/display` で実装するアダプタ |
 | `arduino_compat/`（`BUILD_I2C_DISPLAY=ON`時） | LcdMenu を pico-sdk 単体でビルドするための `Arduino.h` 互換シム |
 | `freertos_hooks.cpp` | FreeRTOS フック（スタックオーバーフロー・ヒープ枯渇） |
+| `heap_info.h/cpp` | C++ のヒープ（`new` / `malloc`）の残量の取得 |
 | `FreeRTOSConfig.h` | FreeRTOS カーネルのコンパイル時設定 |
 
 公開 API のクラス図は [domain_platform.md](domain/domain_platform.md) を参照。`VolumeController` の API 詳細と NJU72343 の制御方針は [design_volume_controller.md](../volume/design_volume_controller.md)、配線・レジスタ仕様は [spec_volume_controller.md](../volume/spec_volume_controller.md) を参照。

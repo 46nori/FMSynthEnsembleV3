@@ -96,6 +96,8 @@ cmake --preset default   # first time, or after CMakeLists / preset / board chan
 ninja -C build           # after source changes
 ```
 
+Each link prints the RAM left after static data as `Free RAM after static data`. If it is below the limit passed to `fmse_check_free_ram()` in the root `CMakeLists.txt`, the build fails and no UF2 is produced. The remaining RAM becomes the C++ heap at run time; the `C++ heap` line of the debugger's `stats` command shows how much of it is still unused.
+
 `cmake --preset default` also generates `build/compile_commands.json`. clangd reads it through `.clangd` at the repository root to resolve include paths for pico-sdk and ARM GCC.
 
 ### 2.3 Flash firmware
