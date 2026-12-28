@@ -19,6 +19,7 @@ YAMAHAのOPN系FM音源LSIを使ったUSB MIDIシンセサイザ
   - **16 チャンネル** マルチティンバー、チャンネルごとのON/OFF
   - **最大24音同時発音**（既定のCSM有効時は、YM2608を4基使う構成でFM 21音 + CSM 1音）
   - WOPN形式の音色セットに切り替え可能（SDカードからLCDメニューで選択、またはSysExで転送）
+  - CSMデータ（`.syx`）を登録可能（SDカードからLCDメニューで選択、またはSysExで転送）
 - **SMFファイル再生**
   - SMF（Standard MIDI File）をSDカードから直接再生。USB MIDIホスト接続なしでも演奏可能
   - Format 0 / Format 1（複数トラック）対応
@@ -33,7 +34,7 @@ YAMAHAのOPN系FM音源LSIを使ったUSB MIDIシンセサイザ
   - 電子ボリューム/LPF付きオーディオミキサー
 - **LCD Display**
   - SMFファイル選択・再生制御
-  - 音色セットの選択
+  - 音色セットとCSMデータの選択
   - 各種動作設定
 - **モジュール形式のハードウェア**
 

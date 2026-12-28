@@ -10,12 +10,6 @@
 
 namespace {
 
-constexpr uint8_t kCmdBegin  = 0x10;
-constexpr uint8_t kCmdData   = 0x11;
-constexpr uint8_t kCmdErase  = 0x12;
-constexpr uint8_t kCmdQuery  = 0x13;
-constexpr uint8_t kCmdStatus = 0x14;
-
 constexpr uint8_t kFormatVersion = 1;
 
 // payload の長さ（sum を含む）
@@ -30,7 +24,7 @@ constexpr uint16_t ReadU14(const uint8_t* p) {
 }  // namespace
 
 std::array<uint8_t, kCsmStatusMessageLength> EncodeCsmStatus(const CsmSysExStatus& status) {
-    VendorSysEx::Writer<kCsmStatusMessageLength> writer(kCmdStatus);
+    VendorSysEx::Writer<kCsmStatusMessageLength> writer(kCsmCmdStatus);
     writer.PutU7(static_cast<uint8_t>(status.result));
     writer.PutU7(status.command);
     writer.PutU14(status.next_block);
@@ -51,11 +45,8 @@ CsmSysExStatus CsmSysExReceiver::makeStatus(CsmSysExResult result, uint8_t cmd) 
             CSM_USER_PHRASE_MAX};
 }
 
-bool CsmSysExReceiver::isBusyFor(uint8_t source, uint32_t now_ms) const {
-    if (erasing_) {
-        return true;
-    }
-    return receiving_ && source != source_ && now_ms - last_ms_ < CSM_USER_TRANSFER_TIMEOUT_MS;
+bool CsmSysExReceiver::isBusyFor(uint8_t source) const {
+    return erasing_ || (exclusive_ && source != exclusive_source_) || (receiving_ && source != source_);
 }
 
 void CsmSysExReceiver::abortTransfer() {
@@ -64,11 +55,11 @@ void CsmSysExReceiver::abortTransfer() {
 }
 
 CsmSysExReceiver::Action CsmSysExReceiver::Handle(uint8_t source, uint8_t cmd, const uint8_t* payload,
-                                                  uint16_t len, uint32_t now_ms, CsmSysExStatus& status) {
-    if (cmd != kCmdBegin && cmd != kCmdData && cmd != kCmdErase && cmd != kCmdQuery) {
+                                                  uint16_t len, CsmSysExStatus& status) {
+    if (cmd != kCsmCmdBegin && cmd != kCsmCmdData && cmd != kCsmCmdErase && cmd != kCsmCmdQuery) {
         return Action::None;
     }
-    if (cmd == kCmdData && (!receiving_ || source != source_)) {
+    if (cmd == kCsmCmdData && (!receiving_ || source != source_)) {
         return Action::None;  // 拒否か中断した転送の続き
     }
 
@@ -78,19 +69,18 @@ CsmSysExReceiver::Action CsmSysExReceiver::Handle(uint8_t source, uint8_t cmd, c
     };
 
     if (!VendorSysEx::IsChecksumValid(cmd, payload, len)) {
-        if (cmd == kCmdData) {
+        if (cmd == kCsmCmdData) {
             abortTransfer();
         }
         return reply(CsmSysExResult::BadChecksum);
     }
 
-    if (cmd == kCmdData) {
-        last_ms_ = now_ms;
+    if (cmd == kCsmCmdData) {
         CsmSysExResult result{};
         const Action   action = handleData(payload, len, result);
         return action == Action::Reply ? reply(result) : action;
     }
-    if (cmd == kCmdQuery) {
+    if (cmd == kCsmCmdQuery) {
         if (len != kQueryLength) {
             return reply(CsmSysExResult::OutOfRange);
         }
@@ -98,17 +88,16 @@ CsmSysExReceiver::Action CsmSysExReceiver::Handle(uint8_t source, uint8_t cmd, c
         return reply(CsmSysExResult::Accepted);
     }
 
-    if (isBusyFor(source, now_ms)) {
+    if (isBusyFor(source)) {
         return reply(CsmSysExResult::Busy);
     }
     // 拒否する場合も捨てる。残すと、拒否した転送の CSM_DATA が途中の転送に混ざる
     abortTransfer();
 
-    if (cmd == kCmdBegin) {
+    if (cmd == kCsmCmdBegin) {
         const CsmSysExResult result = handleBegin(payload, len);
         if (result == CsmSysExResult::Accepted) {
-            source_  = source;
-            last_ms_ = now_ms;
+            source_ = source;
         }
         return reply(result);
     }
@@ -139,8 +128,8 @@ CsmSysExResult CsmSysExReceiver::handleBegin(const uint8_t* payload, uint16_t le
     const uint8_t  period_ms   = payload[10];
     const uint16_t frame_count = ReadU14(&payload[11]);
 
-    if (address.bank == 0 || address.key_lo > address.key_hi || pitch_mode > 1 || note_off > 1 ||
-        csm_n < 1 || csm_n > kCsmMaxOrder || interpolate == 0 || period_ms == 0 || frame_count == 0) {
+    if (address.key_lo > address.key_hi || pitch_mode > 1 || note_off > 1 || csm_n < 1 ||
+        csm_n > kCsmMaxOrder || interpolate == 0 || period_ms == 0 || frame_count == 0) {
         return CsmSysExResult::OutOfRange;
     }
     const uint32_t timer_b_count = CsmTimerBCount(period_ms * 1000u, interpolate);
@@ -215,11 +204,7 @@ CsmSysExResult CsmSysExReceiver::handleErase(const uint8_t* payload, uint16_t le
     if (len != kEraseLength || payload[0] > static_cast<uint8_t>(CsmEraseScope::Key)) {
         return CsmSysExResult::OutOfRange;
     }
-    const auto scope = static_cast<CsmEraseScope>(payload[0]);
-    if (scope != CsmEraseScope::All && payload[1] == 0) {
-        return CsmSysExResult::OutOfRange;
-    }
-    bank_.Erase(scope, {payload[1], payload[2], payload[3], payload[3]});
+    bank_.Erase(static_cast<CsmEraseScope>(payload[0]), {payload[1], payload[2], payload[3], payload[3]});
     return CsmSysExResult::Accepted;
 }
 
@@ -229,6 +214,22 @@ bool CsmSysExReceiver::FinishErase(bool timed_out, CsmSysExStatus& status) {
         return false;
     }
     erasing_ = false;
-    status   = makeStatus(done ? CsmSysExResult::Accepted : CsmSysExResult::ReclaimTimeout, kCmdErase);
+    status   = makeStatus(done ? CsmSysExResult::Accepted : CsmSysExResult::ReclaimTimeout, kCsmCmdErase);
     return true;
+}
+
+void CsmSysExReceiver::BeginExclusive(uint8_t source) {
+    abortTransfer();
+    exclusive_        = true;
+    exclusive_source_ = source;
+    bank_.Erase(CsmEraseScope::All, {});
+}
+
+bool CsmSysExReceiver::IsExclusiveReady() {
+    return bank_.Reclaim() && !erasing_;
+}
+
+void CsmSysExReceiver::EndExclusive() {
+    abortTransfer();
+    exclusive_ = false;
 }

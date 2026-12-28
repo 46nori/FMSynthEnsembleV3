@@ -93,11 +93,13 @@ flowchart LR
 | `SetDefaultTempoScale` | 倍率（%、50〜200） | 曲の開始時に読み込むテンポ倍率（既定倍率）を設定する。範囲外は無視する |
 | `SelectToneSet` | 位置（0は内蔵） | 音色セットを切り替える。再生中の SMF は読み込み後に続きから再生する（[design_tone_bank.md](../synth/design_tone_bank.md#3-音色セットの選択と読み込み)） |
 | `ToneList` | なし | 音色セットの一覧を出力する |
+| `SelectCsmSet` | 位置（0は None） | CSM データのファイルを切り替える。再生中の SMF の扱いは`SelectToneSet`と同じ（[design_csm_user_bank.md](../synth/design_csm_user_bank.md#52-sd-カードのファイル)） |
+| `CsmList` | なし | CSM データのファイルの一覧を出力する |
 | `Ls` / `Mount` | なし | SMF の一覧を出力する / SD カードをマウントし直す（[design_smf_player.md 4章](design_smf_player.md#4-smfplayertask-への指示)） |
 
 `SetRepeat`・`SetShuffle`・`SetPlaybackMode`・`SetDefaultTempoScale`はグローバル設定で、セッションの有無に関わらず保持する。電源投入時は Repeat=Off、Shuffle=Off、PlaybackMode=Single、既定倍率=100% とし、永続化はしない。
 
-Debugger からは`play <n>`（Play）、`pl <n>`（PlayPlaylist）、`stop`/`pause`/`resume`/`next`/`prev`、`repeat <0-2>`、`shuffle <0|1>`、`playmode <0|1>`（0=Single、1=Continuous）、`tones`（ToneList）、`tone <n>`（SelectToneSet）で同じコマンドを送れる。
+Debugger からは`play <n>`（Play）、`pl <n>`（PlayPlaylist）、`stop`/`pause`/`resume`/`next`/`prev`、`repeat <0-2>`、`shuffle <0|1>`、`playmode <0|1>`（0=Single、1=Continuous）、`tones`（ToneList）、`tone <n>`（SelectToneSet）、`csms`（CsmList）、`csm <n>`（SelectCsmSet）で同じコマンドを送れる。
 
 ### 3.2 コマンドキュー
 
@@ -297,6 +299,7 @@ flowchart TD
     Home --> Playlist["Playlist<br/>playlist フォルダの一覧 (範囲=Playlist)"]
     Home --> PlayOptions["Play Options<br/>Repeat / Shuffle / Playback Mode / Tempo"]
     Home --> ToneSet["Tone Set<br/>音色セットの選択"]
+    Home --> CsmSet["CSM Set<br/>CSM データのファイルの選択"]
     Home --> Settings["Settings<br/>LED Mode / System Info"]
     PlaySmf -- "曲をPUSH" --> Transport["Transport"]
     Playlist -- "曲をPUSH" --> Transport
@@ -310,9 +313,10 @@ flowchart TD
 | **Now Playing** | 再生中（`Playing`/`Paused`）なら Transport 画面へ直接移る。`Idle` のときは何もしない |
 | **Play Options** | `Repeat`・`Shuffle`・`Playback`・`Tempo`（再生制御の設定） |
 | **Tone Set** | 音色セットの選択（[design_display_menu.md](../display/design_display_menu.md#72-初期メニュー構成)） |
+| **CSM Set** | CSM データのファイルの選択（同上。`ENABLE_CSM` が 1 のとき） |
 | **Settings** | `LED Mode`・`System Info`（機器設定） |
 
-Home は6項目で、先頭3行が表示され、DOWNで Play Options / Tone Set / Settings に届く。
+Home は7項目（`ENABLE_CSM` が 0 なら6項目）で、先頭3行が表示され、DOWNで Play Options / Tone Set / CSM Set / Settings に届く。
 
 一覧と Transport 画面の間には、次の約束を置く。
 

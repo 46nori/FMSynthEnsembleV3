@@ -70,6 +70,21 @@ classDiagram
         <<module>>
         +CsmBankInitialize() bool
         +CsmBankHandleSysEx(source, cmd, payload, len, status) bool
+        +CsmBankBeginFileLoad() bool / CsmBankEndFileLoad(set)
+        +CsmBankCurrentSet() uint16_t
+    }
+
+    class csm_bank_loader {
+        <<module / BUILD_SD_CARD>>
+        +SelectCsmSet(position, on_switch, context) bool
+        +LoadDefaultCsmSet()
+        +PrintCsmSets()
+    }
+
+    class CsmSetReader {
+        +PushByte(value) bool
+        +Finish() const char*
+        OnVendorSysEx → 登録用の関数
     }
 
     class MidiEngineTask {
@@ -102,6 +117,7 @@ classDiagram
         <<task Core0 / BUILD_SD_CARD>>
         SMF 再生 → gMidiQueue
         SD カードの走査（ListFiles）
+        音色セットと CSM データの読み込み
         InfoScreen へ Play/Stop/Error 通知
     }
 
@@ -134,6 +150,10 @@ classDiagram
     MidiIpcStreamSink <|-- UsbMidiStreamSink
     UsbMidiTask --> UsbMidiStreamSink : owns
     UsbMidiStreamSink --> csm_bank_service : 登録・消去
+    SmfPlayerTask --> csm_bank_loader : 選択・起動時の読み込み
+    csm_bank_loader --> csm_bank_service : 登録・全消去
+    csm_bank_loader --> CsmSetReader : ファイルのバイト列
+    CsmSetReader --> MidiStreamAssembler : owns
     csm_bank_service --> CsmSysExReceiver : ミューテックスで直列化（synth層、詳細はdomain_synth.md）
     SmfPlayerTask --> MidiIpcStreamSink : owns
     UsbMidiTask --> MidiStreamAssembler : PushByte（midi層、詳細はdomain_midi.md）
@@ -157,7 +177,9 @@ classDiagram
 | `CsmEventSink` | `csm_ipc.h/cpp` | `synth` の `ICsmEventSink` を実装し `CsmSignalStart`/`CsmSignalStop` へ転送（[design_csm_frame.md](../../synth/design_csm_frame.md)） |
 | `MidiIpcStreamSink` | `midi_ipc_stream_sink.h` | `midi` の `IMidiStreamSink` を実装し、確定したイベントとリセットを IPC キューへ送る。USB 受信と SMF 再生で共用する（バイトストリーム組立自体は`MidiStreamAssembler`、[domain_midi.md](domain_midi.md)参照） |
 | `UsbMidiStreamSink` | `usb_midi_task.cpp` | USB 用の sink。独自拡張 SysEx を `csm_bank_service` に渡し、結果を USB MIDI でホストへ返す |
-| `csm_bank_service` | `csm_bank_service.h/cpp` | CSM ユーザーバンクの登録・消去を 1 メッセージずつ直列にし、消去では回収を待つ（[design_csm_user_bank.md](../../synth/design_csm_user_bank.md)） |
+| `csm_bank_service` | `csm_bank_service.h/cpp` | CSM ユーザーバンクの登録・消去を 1 メッセージずつ直列にし、消去では回収を待つ。ファイルの読み込み中の排他と、使用中のファイルも管理する（[design_csm_user_bank.md](../../synth/design_csm_user_bank.md)） |
+| `csm_bank_loader` | `csm_bank_loader.h/cpp` | `csm` フォルダの `.syx` を選んで読み、`CsmSetReader` が取り出した SysEx を `csm_bank_service` に渡す（[design_csm_user_bank.md](../../synth/design_csm_user_bank.md#52-sd-カードのファイル)） |
+| `CsmSetReader` | `csm_set_reader.h/cpp` | `.syx` のバイト列から CSM_BEGIN と CSM_DATA を取り出し、登録用の関数に渡す。飛ばしたフレーズを数え、読み込みの成否を判定する。FreeRTOS と FatFs には依存しない |
 | 各タスク | `*_task.h/cpp` | [design_concurrency.md](../design_concurrency.md) のタスク構成を実装 |
 | `InfoScreenTask` | `info_screen_task.h/cpp` | LCD のステータス行と、LcdMenu によるジョイスティック操作メニューの駆動 |
 | `app/ui` | `ui/` | LcdMenu の画面定義（`menu_screens` と画面ごとの `screen_*`）とジョイスティック入力アダプタ（`JoystickInputAdapter`）。`extern/LcdMenu` を直接扱う（[design_display_menu.md](../../display/design_display_menu.md)） |

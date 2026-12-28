@@ -74,12 +74,15 @@ void RequestLs();
 void RequestMount();  // SDカード抜き挿し後の手動復帰用
 void RequestSelectToneSet(uint16_t position);  // 0はAuto、1はGM、2はXG、3はGS（ROMの音色セット）。4以降はtoneフォルダの.wopn。発音は止まり、SMFは読み込み後に続きから再生する
 void RequestToneList();
+void RequestSelectCsmSet(uint16_t position);  // 0はNone（全消去）、1以降はcsmフォルダの.syx。SMFの扱いはRequestSelectToneSet()と同じ。ENABLE_CSMが0なら無視する
+void RequestCsmList();
 
 /** @brief ListFiles()で走査する一覧 */
 enum class FileList : uint8_t {
     All,       ///< SDカード全体のSMF（Lsの連番と同じ順）
     Playlist,  ///< playlistフォルダのSMF（ファイル名昇順）
     Tone,      ///< toneフォルダの.wopn（ファイル名昇順）
+    Csm,       ///< csmフォルダの.syx（ファイル名昇順）
 };
 
 /**

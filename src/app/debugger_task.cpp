@@ -87,6 +87,10 @@ int c_smf_ls(token_list* t);
 int c_smf_mount(token_list* t);
 int c_tone_list(token_list* t);
 int c_tone_select(token_list* t);
+#if ENABLE_CSM
+int c_csm_list(token_list* t);
+int c_csm_select(token_list* t);
+#endif
 #endif
 
 const struct {
@@ -123,6 +127,10 @@ const struct {
     { "mount",        c_smf_mount},
     { "tones",        c_tone_list},
     {  "tone",      c_tone_select},
+#if ENABLE_CSM
+    {  "csms",         c_csm_list},
+    {   "csm",       c_csm_select},
+#endif
 #endif
     {     "h",              c_help},
     {      "",                NULL}
@@ -242,6 +250,10 @@ int c_help(token_list* t) {
         "mount     : Remount SD card (after removing/reinserting)\n"
         "tones     : List tone sets (Auto, GM, XG, GS and tone/*.wopn)\n"
         "tone <n>  : Select tone set by number shown by tones (0=Auto, 1=GM, 2=XG, 3=GS)\n"
+#if ENABLE_CSM
+        "csms      : List CSM sets (None and csm/*.syx)\n"
+        "csm <n>   : Select CSM set by number shown by csms (0=None)\n"
+#endif
 #endif
         "";
 
@@ -688,6 +700,26 @@ int c_tone_select(token_list* t) {
     SmfPlayer::RequestSelectToneSet(static_cast<uint16_t>(position));
     return NO_ERROR;
 }
+
+#if ENABLE_CSM
+int c_csm_list(token_list* t) {
+    (void)t;
+    SmfPlayer::RequestCsmList();
+    return NO_ERROR;
+}
+
+int c_csm_select(token_list* t) {
+    unsigned int position = 0;
+    if (get_uint(t, T_PARAM1, &position) != NO_ERROR) {
+        return ERR_PARAM_MISS;
+    }
+    if (position > 0xffff) {
+        return ERR_PARAM_VAL;
+    }
+    SmfPlayer::RequestSelectCsmSet(static_cast<uint16_t>(position));
+    return NO_ERROR;
+}
+#endif
 #endif
 
 }  // namespace

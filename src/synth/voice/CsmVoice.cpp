@@ -12,7 +12,6 @@
 #include "config.h"
 #include "isr.h"
 #include "csm_ipc.h"
-#include "csm/BuiltinCsmPhrases.h"
 #include "csm/CsmUserBank.h"
 
 namespace {
@@ -122,23 +121,15 @@ bool CsmVoice::TryRetrigger(int note, int32_t program, int vol, ChannelEffects& 
 }
 
 bool CsmVoice::requestStart(int note, int32_t program, int vol, uint8_t lr) {
-    const auto start = [&](const CsmPhrase& phrase) {
-        stop_on_note_off_ = phrase.GetParams().stop_on_note_off;
-        if (event_sink_) {
-            event_sink_->SignalCsmStart(phrase, note, program, vol, lr);
-        }
-    };
-
-    if (!CsmUserBank::IsUserProgram(program)) {
-        start(GetBuiltinCsmPhrase(note));
-        return true;
-    }
     CsmUserBank& bank = CsmUserBank::GetInstance();
     const CsmPhrase* phrase = bank.Select(program, note);
     if (phrase == nullptr) {
         return false;
     }
-    start(*phrase);
+    stop_on_note_off_ = phrase->GetParams().stop_on_note_off;
+    if (event_sink_) {
+        event_sink_->SignalCsmStart(*phrase, note, program, vol, lr);
+    }
     // CsmFrameTask は優先度が高いので、ここでは BeginUse() が済んでいる
     bank.ClearSelection();
     return true;

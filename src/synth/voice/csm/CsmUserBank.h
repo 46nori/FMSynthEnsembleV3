@@ -12,14 +12,14 @@
 #include "CsmPhrase.h"
 #include "config.h"
 
-static_assert(CSM_USER_PHRASE_MAX >= 1 && CSM_USER_PHRASE_MAX <= 128,
-              "CSM_USER_PHRASE_MAX must be in range 1..128.");
+static_assert(CSM_USER_PHRASE_MAX >= 1 && CSM_USER_PHRASE_MAX <= 256,
+              "CSM_USER_PHRASE_MAX must be in range 1..256.");
 static_assert(CSM_USER_BLOCK_COUNT >= 1 && CSM_USER_BLOCK_COUNT <= 16383,
               "CSM_USER_BLOCK_COUNT must be in range 1..16383.");
 
 /** @brief フレーズの割り当て先 */
 struct CsmPhraseAddress {
-    uint8_t bank;     // Bank LSB (1-127)
+    uint8_t bank;     // Bank LSB (0-127)
     uint8_t program;  // Program Change の値 (0-127)
     uint8_t key_lo;   // キー範囲の下限 (0-127)
     uint8_t key_hi;   // キー範囲の上限 (0-127)
@@ -42,7 +42,7 @@ enum class CsmEraseScope : uint8_t {
 };
 
 /**
- * @brief SysEx で登録した CSM データを保持するユーザーバンク
+ * @brief 登録した CSM データを保持するユーザーバンク
  * @details 登録・消去は Core0、検索と再生は Core1 で動き、ロックを使わない。
  *          どの関数をどのタスクから呼ぶかは各グループのコメントに示す。
  *          状態の遷移と、使用中のデータを保護する手順は design_csm_user_bank.md 参照。
@@ -70,9 +70,6 @@ public:
     static constexpr int FrameSize(int csm_n) { return 2 + 3 * csm_n; }
     /** @brief 1 ブロックに入るフレーム数 */
     static constexpr int FramesPerBlock(int csm_n) { return kBlockSize / FrameSize(csm_n); }
-
-    /** @brief Bank/Program No. がユーザー領域 (Bank LSB 1-127) を指すか */
-    static constexpr bool IsUserProgram(int32_t bk_program) { return ((bk_program >> 16) & 0x7f) != 0; }
 
     // ---- 登録・消去（Core0。呼び出し側で直列にする） ----
 

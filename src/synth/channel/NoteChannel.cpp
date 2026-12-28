@@ -367,8 +367,7 @@ int NoteChannel::NoteOn(int key, int velocity) {
 #if ENABLE_CSM != 0
     if (bCsmVoiceMode) {
         // 鳴らすデータがなければ、ボイスを確保せず、発音中の CSM もそのままにする
-        if (CsmUserBank::IsUserProgram(bk_program) &&
-            !CsmUserBank::GetInstance().Contains(bk_program, key)) {
+        if (!CsmUserBank::GetInstance().Contains(bk_program, key)) {
             return -1;
         }
 

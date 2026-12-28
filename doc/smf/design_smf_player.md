@@ -66,7 +66,7 @@ flowchart LR
 
 | 項目 | 内容 |
 |---|---|
-| SD カードアクセス | ファイルを開く、ディレクトリを走査する、順に読む処理を `Platform::` 経由で行う。**SD カードにアクセスするのはこのタスクだけである**（[4.3](#43-fatfsアクセスの一元化とff_fs_reentrant)）。FM 音色の WOPN の一覧と読み込みもここで行う（[design_tone_bank.md](../synth/design_tone_bank.md)） |
+| SD カードアクセス | ファイルを開く、ディレクトリを走査する、順に読む処理を `Platform::` 経由で行う。**SD カードにアクセスするのはこのタスクだけである**（[4.3](#43-fatfsアクセスの一元化とff_fs_reentrant)）。FM 音色の WOPN の一覧と読み込み（[design_tone_bank.md](../synth/design_tone_bank.md)）、CSM データの一覧と読み込み（[design_csm_user_bank.md](../synth/design_csm_user_bank.md#52-sd-カードのファイル)）もここで行う |
 | SMF の解釈 | `SmfParser` に任せる（[7.3](#73-smfparserフォーマット解釈)） |
 | スケジューリング | delta-time を、現在のテンポとテンポ倍率（[design_smf_playback.md 6.4](design_smf_playback.md#64-テンポ倍率)）で µs に換算し、その時刻にイベントを送る |
 | MIDI バイト列の投入 | チャンネルメッセージと SysEx を `MidiStreamAssembler::PushByte()` に渡す。MIDI としての意味の解釈は `MidiParser` / `MidiController` に任せ、独自に実装しない（[Single Parse Rule](../architecture/design_midi_pipeline.md#11-single-parse-rule)） |
@@ -110,6 +110,7 @@ sequenceDiagram
 
 - LCD メニューの一覧を作る `InfoScreenTask` は、`SmfPlayer::ListFiles()` で走査を頼み、終わるまで待つ。一覧を受け取るコールバックは `SmfPlayerTask` の中で呼ばれる
 - SD カードがないと再マウントの待ちが長い。頼まれた走査の間だけ、`SmfPlayerTask` は優先度を `InfoScreenTask` と同じに下げ、`MidiPanelTask` などを止めない
+- 起動時の `csm/default.syx` の読み込みは、コマンドと走査の依頼を受け付ける前に行う。走査と同じく、その間は優先度を下げる。カードがないと、再マウントの待ちの分だけメニューの一覧ができるのが遅れる
 - FatFs の API を呼ぶコードは `src/platform/` に置く
 
 `FF_FS_REENTRANT` は `0` なので、FatFs 自身は同時アクセスを防がない。`1` にはできない。ライブラリの `ffsystem.c` が `OS_TYPE` を Win32 に固定していて ARM GCC でビルドできず、`extern/` は編集しないためである。同時アクセスが起きないことは、この一元化だけで保証している。

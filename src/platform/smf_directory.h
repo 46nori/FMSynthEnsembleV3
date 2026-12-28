@@ -63,4 +63,13 @@ constexpr int kToneFilesMax = kPlaylistMaxFiles;
  */
 bool ForEachToneFile(SmfFileVisitor visitor, void* context);
 
+/** @brief 一覧に載せる CSM データのファイルの最大数 */
+constexpr int kCsmFilesMax = kPlaylistMaxFiles;
+
+/**
+ * @brief SDカードの`csm`フォルダ直下の.syxファイルを、ファイル名の昇順で走査する
+ * @details 条件と戻り値は ForEachPlaylistFile() と同じ。作業表も共有するので、同時に呼べない
+ */
+bool ForEachCsmFile(SmfFileVisitor visitor, void* context);
+
 }  // namespace Platform

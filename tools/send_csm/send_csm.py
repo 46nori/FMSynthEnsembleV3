@@ -38,7 +38,7 @@ RESULT_TEXT = {
     7: "CSM_DATA のブロック番号か長さが合わない",
     8: "チェックサムが合わない",
     9: "消去したフレーズの回収が時間内に終わらない",
-    10: "使用中。別の送り元が登録か消去の途中である",
+    10: "使用中。SD カードのファイルを読み込んでいるか、消去の途中である",
 }
 
 ERASE_SCOPES = {"all": 0, "bank": 1, "program": 2, "key": 3}
@@ -372,7 +372,7 @@ def key_range(text):
 def parse_args(argv):
     p = argparse.ArgumentParser(description="CSM データを FMSynthEnsembleV3 のユーザーバンクに登録する")
     p.add_argument("file", nargs="?", default="-", metavar="FILE", help="JSON ファイル（既定は標準入力）")
-    p.add_argument("--bank", type=ranged_int(1, 127), metavar="LSB", help="バンク LSB（1–127、既定 1）")
+    p.add_argument("--bank", type=ranged_int(0, 127), metavar="LSB", help="バンク LSB（0–127、既定 1）")
     p.add_argument(
         "--bank-msb",
         type=ranged_int(1, 127),
