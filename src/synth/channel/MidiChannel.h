@@ -217,6 +217,16 @@ public:
      */
     virtual void SetTremolo(uint8_t val);
 
+    /**
+     * @brief CC#16 CSM の声の高さ（既定は no-op、NoteChannel のみ実装）
+     */
+    virtual void SetCsmAlignNote(uint8_t val);
+
+    /**
+     * @brief CC#17 CSM の抑揚（既定は no-op、NoteChannel のみ実装）
+     */
+    virtual void SetCsmFlatten(uint8_t val);
+
     /** @brief ソフトウェア LFO ビブラート（NoteChannel のみ実装） */
     virtual void TickVibrato(uint32_t phase_ticks) {
         (void)phase_ticks;
@@ -247,7 +257,7 @@ public:
     /**
      * @brief CC#121 Reset All Controller
      * @details RP-015で戻すと定めた値（ピッチベンド、モジュレーション、エクスプレッション、Hold1、RPN/NRPNの選択）だけを戻す。
-     *          音量、パン、音色、CC#92、RPN/NRPNで設定した値は変えない
+     *          音量、パン、音色、CC#16、CC#17、CC#92、RPN/NRPNで設定した値は変えない
      */
     virtual void ResetAllController();
 

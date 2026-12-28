@@ -170,7 +170,7 @@ classDiagram
 
     class ICsmEventSink {
         <<interface>>
-        +SignalCsmStart(phrase, note, program, volume, lr)*
+        +SignalCsmStart(phrase, note, program, volume, lr, pitch)*
         +SignalCsmStop()*
     }
 
@@ -178,7 +178,7 @@ classDiagram
         <<interface>>
         +GetParams()* CsmPhraseParams
         +ReadFrame(index, frame)*
-        +BeginUse(note) / EndUse()
+        +BeginUse(note, pitch) / EndUse()
         +IsRevoked() bool
     }
 

@@ -89,7 +89,7 @@ public:
      * @param note       MIDI Note No.
      * @param program    MIDI Bank/Program No.
      * @param volume     MIDI Volume (0-127)
-     * @param effect     Voice effect
+     * @param effect     Voice effect（csm_align_note と csm_flatten だけを使う）
      * @param lr         Output Both(0xc0), Left(0x80), Right(0x40)
      * @param vib_cents  未使用（CSM はビブラート非対応）
      * @param trem_atten 未使用（CSM はトレモロ非対応）
@@ -157,8 +157,10 @@ public:
     /**
      * @brief CsmFrameTask 上でCSM再生を開始し、最初のフレームを処理する
      * @param phrase 再生データ。再生が終わるまで参照する
+     * @param pitch  声の高さの補正
      */
-    void Start(const CsmPhrase& phrase, int note, int32_t program, int volume, uint8_t lr);
+    void Start(const CsmPhrase& phrase, int note, int32_t program, int volume, uint8_t lr,
+               const CsmPitchAdjust& pitch);
 
     /**
      * @brief 全てのTimer A/BとCH3の発音を停止
@@ -195,7 +197,7 @@ private:
      * @brief 発音するデータを選び、CsmFrameTask へ再生開始を依頼する
      * @return true:依頼した, false:ユーザーバンクに該当するデータがなく、何もしなかった
      */
-    bool requestStart(int note, int32_t program, int vol, uint8_t lr);
+    bool requestStart(int note, int32_t program, int vol, uint8_t lr, const ChannelEffects& effect);
 
     /**
      * @brief phrase_ の再生条件を設定し、最初のフレームの前の状態にする

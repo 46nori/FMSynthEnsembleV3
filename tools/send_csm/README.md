@@ -123,6 +123,8 @@ ohayo.json,0,1,0-127,relative,60
 | `--note-off {play,stop}` | `play` | Note Off の動作。すべての行に適用する |
 | `--target {rp2350,rp2040}` | `rp2350` | 容量を調べる本機の種類。容量は `src/config.h` の既定値で調べる |
 
+`fixed` の高さと抑揚は、本機でも CC#16 と CC#17 で変えられる。演奏中に高さを切り替えるなら、`--fixed-pitch` を付けずに作り、CC で指定する（[MIDI 実装チャート](../../doc/midi_implementation_chart.md#csm-の声の高さcc16--cc17)）。
+
 行によって `--flatten` などを変えたいときは、対応表を分けて `.syx` を別々に作り、つなげて 1 つにする（`cat speech.syx melody.syx > default.syx`）。つなげた後の容量とキー範囲の重なりは調べられない。
 
 ### 検査
