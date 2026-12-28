@@ -11,9 +11,9 @@
 | [0003](0003-freertos-kernel-as-submodule.md) | FreeRTOS-Kernel を submodule で持ち、コミットを lock で固定する | 採用 |
 | [0004](0004-exclude-sdio-driver.md) | no-OS-FatFS の SDIO ドライバをビルドから外す | 採用 |
 | [0005](0005-opna-timer-count.md) | YM2608 のタイマの 1 カウントを 144 φM とする | 採用 |
-| [0006](0006-voice-dat-decimation-4.md) | VOICE.dat を、音声を 1/4 に間引いた CSM 分析で生成する | 採用 |
+| [0006](0006-voice-dat-decimation-4.md) | VOICE.dat を、音声を 1/4 に間引いた CSM 分析で生成する | 廃止（0018 で `VOICE.dat` を削除） |
 | [0007](0007-csm-interpolation-steps-from-analysis.md) | CSM の補間の分割数を分析時に決め、VOICE.dat に持たせる | 採用 |
-| [0008](0008-voice-dat-frame-period-10ms.md) | VOICE.dat をフレーム周期 10ms、ピッチ軌跡の補正ありで生成する | 採用 |
+| [0008](0008-voice-dat-frame-period-10ms.md) | VOICE.dat をフレーム周期 10ms、ピッチ軌跡の補正ありで生成する | 廃止（0018 で `VOICE.dat` を削除） |
 | [0009](0009-csm-user-bank-block-pool.md) | CSM のユーザーデータを固定長ブロックに置き、登録表でバンクに割り当てる | 採用 |
 | [0010](0010-csm-bank-msb.md) | CSM の Bank Select MSB を 125 にする | 採用 |
 | [0011](0011-fm-tone-bank.md) | FM 音色を SD カードの WOPN ファイルから読み込み、バンクとして選ぶ | 採用 |
@@ -23,6 +23,7 @@
 | [0015](0015-ssg-percussion.md) | リズム音源で鳴らせない GM パーカッションを、全モジュールの SSG とソフトウェアのエンベロープで鳴らす | 採用 |
 | [0016](0016-stream-reset-in-midi-queue.md) | MIDI の流れに含まれる Reset を、演奏イベントと同じ FIFO で運ぶ | 採用 |
 | [0017](0017-smf-file-handle-per-track.md) | SMF のトラックごとに独立したファイルハンドルを持つ | 採用 |
+| [0018](0018-csm-data-from-sd-card.md) | CSM のデータを内蔵せず、SysEx と、同じバイト列を並べた SD カードのファイルから読み込む | 採用 |
 
 ## 書き方
 

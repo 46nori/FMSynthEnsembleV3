@@ -70,6 +70,10 @@ bool HasWopnExtension(const char* name) {
     return HasExtension(name, ".wopn");
 }
 
+bool HasSyxExtension(const char* name) {
+    return HasExtension(name, ".syx");
+}
+
 // dir_path配下を走査する。visitorがfalseを返したら*stopをtrueにして呼び出し元へ伝える。
 // dir_pathは呼び出し元の g_path_stack[depth-1]（または"0:"リテラル）を指す。
 // この関数は自分のスロット g_path_stack[depth] にしか書き込まないため、
@@ -244,6 +248,10 @@ bool ForEachPlaylistFile(SmfFileVisitor visitor, void* context) {
 
 bool ForEachToneFile(SmfFileVisitor visitor, void* context) {
     return ForEachSortedFile("0:/tone", HasWopnExtension, visitor, context);
+}
+
+bool ForEachCsmFile(SmfFileVisitor visitor, void* context) {
+    return ForEachSortedFile("0:/csm", HasSyxExtension, visitor, context);
 }
 
 }  // namespace Platform

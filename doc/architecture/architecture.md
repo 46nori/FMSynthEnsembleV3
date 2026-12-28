@@ -94,7 +94,9 @@ FMSynthEnsembleV3/
 | `midi_ipc.h/cpp` | MIDI 用 Core 間キューと統計カウンタ |
 | `midi_ipc_stream_sink.h` | 組み立てた MIDI イベントを Core 間キューへ送る sink（USB 受信と SMF 再生で共用） |
 | `csm_ipc.h/cpp` | CSM フレーム処理用イベントキュー |
-| `csm_bank_service.h/cpp` | CSM ユーザーバンクの登録・消去の窓口（排他と待ち合わせ） |
+| `csm_bank_service.h/cpp` | CSM ユーザーバンクの登録・消去の窓口（排他と待ち合わせ）、使用中のファイルの管理 |
+| `csm_bank_loader.h/cpp` | SD カードの CSM データのファイルの選択と読み込み（`BUILD_SD_CARD=ON`時） |
+| `csm_set_reader.h/cpp` | CSM データのファイルの内容の解釈と成否の判定（`BUILD_SD_CARD=ON`時） |
 | `tone_bank_loader.h/cpp` | 音色セットの切り替えと、SD カードの WOPN ファイルの読み込み（`BUILD_SD_CARD=ON`時） |
 | `tone_bank_service.h/cpp` | 使用中の音色セットの管理、書き込みの排他、音色の SysEx の窓口 |
 | `*_task.h/cpp` | 各 FreeRTOS タスクの実装 |
@@ -165,8 +167,7 @@ synth/
     ├── CsmVoice               CSM（複合正弦波音声合成）Voice
     └── csm/                   CSM の再生データ
         ├── CsmPhrase.h        再生データのインターフェース
-        ├── BuiltinCsmPhrases  内蔵の音素片（VOICE.dat）
-        ├── CsmUserBank        SysEx で登録したデータの管理
+        ├── CsmUserBank        登録したデータの管理
         └── CsmSysExReceiver   登録用 SysEx の解釈
 ```
 
@@ -246,7 +247,7 @@ TinyUSB の `tud_task()` 呼び出しと MIDI ストリーム読み出し (`tud_
 | `isr.h/cpp` | GPIO 割り込みの登録・有効化 API（`FM_IRQ` 等） |
 | `smf_sd_byte_source.h/cpp`（`BUILD_SD_CARD=ON`時） | `src/smf/` の `SmfByteSource` インターフェースをSDカードファイルで実装。FatFsの実アクセスはこのファイルに閉じる |
 | `sd_card_error.h`（`BUILD_SD_CARD=ON`時） | カードの抜去などで再マウントが要る FatFs のエラーかを判定する |
-| `smf_directory.h/cpp`（`BUILD_SD_CARD=ON`時） | SDカード上の`.mid`/`.midi`/`.smf`ファイルを再帰的に列挙する（`ForEachSmfFile()`）。`playlist`フォルダ直下を名前昇順で列挙する（`ForEachPlaylistFile()`）。`tone`フォルダ直下の`.wopn`も同じ順で列挙する（`ForEachToneFile()`） |
+| `smf_directory.h/cpp`（`BUILD_SD_CARD=ON`時） | SDカード上の`.mid`/`.midi`/`.smf`ファイルを再帰的に列挙する（`ForEachSmfFile()`）。`playlist`フォルダ直下を名前昇順で列挙する（`ForEachPlaylistFile()`）。`tone`フォルダ直下の`.wopn`も同じ順で列挙する（`ForEachToneFile()`）。`csm`フォルダ直下の`.syx`も同様（`ForEachCsmFile()`） |
 | `display.h/cpp`（`BUILD_I2C_DISPLAY=ON`時） | I2C バスとキャラクタ LCD の所有・初期化。ステータス行用の書き込み API と、LcdMenu 向けの `CharacterDisplayInterface` を提供する |
 | `lcd_character_display_adapter.h/cpp`（`BUILD_I2C_DISPLAY=ON`時） | LcdMenu の `CharacterDisplayInterface` を `drivers/display` で実装するアダプタ |
 | `arduino_compat/`（`BUILD_I2C_DISPLAY=ON`時） | LcdMenu を pico-sdk 単体でビルドするための `Arduino.h` 互換シム |

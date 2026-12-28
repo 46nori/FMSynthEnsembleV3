@@ -19,6 +19,7 @@ A USB MIDI synthesizer using YAMAHA OPN-series FM sound chips.
   - **16 channels**, multi-timbral, per-channel ON/OFF
   - **Up to 24 simultaneous voices** (with CSM enabled, the default, four YM2608s give 21 FM voices plus one CSM voice)
   - Switchable WOPN tone sets (selected on the LCD from the SD card, or sent by SysEx)
+  - User CSM phrase sets (`.syx`), selected on the LCD from the SD card or sent by SysEx
 - **SMF playback**
   - Play Standard MIDI Files directly from an SD card, no USB MIDI host required
   - Supports Format 0 / Format 1 (multiple tracks)
@@ -33,7 +34,7 @@ A USB MIDI synthesizer using YAMAHA OPN-series FM sound chips.
   - Electronic volume / LPF audio mixer
 - **LCD display**
   - SMF file selection and playback control
-  - Tone set selection
+  - Tone set and CSM set selection
   - Various operating settings
 - **Modular hardware**
 

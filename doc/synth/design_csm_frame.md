@@ -1,6 +1,6 @@
 # CSM フレーム処理設計仕様
 
-OPN の CSM（複合正弦波音声合成）におけるフレーム処理の設計仕様である。`MidiEngineTask` の Note On でトリガされるフレーム処理を、**専用タスクと FM `/IRQ` 割り込み**で並列実行するための設計をまとめる。再生データ（`VOICE.dat`）の生成条件と、フレームごとに FM 音源 LSI へ書き込むパラメータもここで扱う。SysEx で登録したデータの管理とバンクへの割り当ては [design_csm_user_bank.md](design_csm_user_bank.md)。CSM 対応チップと CH3 リザーブによる FM 発音数の減少は [spec_fm_chip.md](../hardware/spec_fm_chip.md)。
+OPN の CSM（複合正弦波音声合成）におけるフレーム処理の設計仕様である。`MidiEngineTask` の Note On でトリガされるフレーム処理を、**専用タスクと FM `/IRQ` 割り込み**で並列実行するための設計をまとめる。再生データの作成条件と、フレームごとに FM 音源 LSI へ書き込むパラメータもここで扱う。データの登録とバンクへの割り当ては [design_csm_user_bank.md](design_csm_user_bank.md)。CSM 対応チップと CH3 リザーブによる FM 発音数の減少は [spec_fm_chip.md](../hardware/spec_fm_chip.md)。
 
 ## 目次
 
@@ -27,7 +27,7 @@ OPN の CSM（複合正弦波音声合成）におけるフレーム処理の設
 | フレーム専用タスク | `src/app/csm_frame_task.h`, `src/app/csm_frame_task.cpp` |
 | ボイス／ISR／`UpdateFrame` | `src/synth/voice/CsmVoice.h`, `CsmVoice.cpp` |
 | 再生データのインターフェース | `src/synth/voice/csm/CsmPhrase.h` |
-| 内蔵の音素片 | `src/synth/voice/csm/BuiltinCsmPhrases.h`, `BuiltinCsmPhrases.cpp`, `VOICE.dat`（[8 章](#8-再生データとフレームパラメータ)） |
+| 再生データの管理 | `src/synth/voice/csm/CsmUserBank.h`, `CsmUserBank.cpp`（[design_csm_user_bank.md](design_csm_user_bank.md)） |
 | FM IRQ GPIO・ISR 登録 | `src/platform/isr.h`（`FM_IRQ`）、`CsmVoice::AttachIrq()` → `Platform::AttachIsrCallback`（CsmFrameTask 起動時 / Core1） |
 | Start/Stop 送信先インターフェース | `src/synth/voice/ICsmEventSink.h`（synth 側が定義）、`src/app/csm_ipc.h` の `CsmEventSink`（app 側が実装、`CsmSignalStart`/`CsmSignalStop` へ転送） |
 | タスク優先度・スタック・コア | `src/app/task_config.h`、`src/app/main.cpp` |
@@ -117,7 +117,7 @@ sequenceDiagram
 
 再生データの終端・停止条件を満たせば CsmFrameTask 側で自動的に発音を停止する（フレーム終端・`stop_playback_locked` 等）。このループが CSM 再生中は Timer B に同期して繰り返される。
 
-通常の NoteOff は、再生データが持つ Note Off の動作（「最後まで」か「停止」）に従う。内蔵の音素片は「最後まで」で、フレーム終端まで再生を続ける。ユーザーバンクのフレーズは登録時に指定する（[design_csm_user_bank.md](design_csm_user_bank.md#63-note-off)）。一方 CC#120 All Sound Off / CC#123 All Note Off / チャンネル無効化 / `ForceOff` / `Reset` / ボイス奪取は、この動作に関わらず `SignalCsmStop()` を投入する。
+通常の NoteOff は、再生データが持つ Note Off の動作（「最後まで」か「停止」）に従う。動作はフレーズの登録時に指定する（[design_csm_user_bank.md](design_csm_user_bank.md#63-note-off)）。一方 CC#120 All Sound Off / CC#123 All Note Off / チャンネル無効化 / `ForceOff` / `Reset` / ボイス奪取は、この動作に関わらず `SignalCsmStop()` を投入する。
 
 ### 5.1 CSM 専用キューによる統合
 
@@ -203,19 +203,21 @@ EventGroup ではなくキューで受け取るため、STOP→START、START→S
 
 ### 7.6 FM /IRQ 間隔の実測値
 
-YM2608（8MHz）で `FRAME_PERIOD = 20`、補間なし（`INTERPOLATE` が 1 にあたる）のとき、ISR 入口で測った FM `/IRQ` の間隔は平均 20,159μs で、最小と最大の差は 15μs 以下だった。ISR から `UpdateFrame` が始まるまでの遅れは測っていない。計測方法・条件・計測コードのコミットは [ADR 0005](../ADR/0005-opna-timer-count.md) に残している。
+YM2608（8MHz）でフレーム周期 20ms、補間なしのとき、ISR 入口で測った FM `/IRQ` の間隔は平均 20,159μs で、最小と最大の差は 15μs 以下だった。ISR から `UpdateFrame` が始まるまでの遅れは測っていない。計測方法・条件・計測コードのコミットは [ADR 0005](../ADR/0005-opna-timer-count.md) に残している。
 
 ---
 
 ## 8. 再生データとフレームパラメータ
 
-再生データには、内蔵の `VOICE.dat`（LSB 0）と、SysEx で登録したユーザーバンクのフレーズ（LSB 1–127）がある。どちらもフレームごとに同じ項目を持ち、[8.2 節](#82-フレームパラメータの書き込み) と [8.3 節](#83-フレーム間の補間) の処理は共通である。`CsmVoice` は、再生条件とフレームを `CsmPhrase` インターフェース越しに読む。次の再生条件は、`VOICE.dat` では定数、ユーザーバンクではフレーズごとの値になる。以下では `VOICE.dat` の定数名で書く。
+再生データは、ユーザーバンクに登録したフレーズである。`CsmVoice` は、再生条件とフレームを `CsmPhrase` インターフェース越しに読む。フレーズは次の再生条件を持つ。値の範囲と符号化は [spec_csm_sysex.md](spec_csm_sysex.md#31-csm_begin)。
 
-| 再生条件 | `VOICE.dat` の定数 |
+| 再生条件 | 項目 |
 |---|---|
-| CSM 次数 | `CSM_N` |
-| フレーム周期 | `FRAME_PERIOD` |
-| 補間の分割数 | `INTERPOLATE` |
+| CSM 次数 | `csm_n` |
+| フレーム周期 | `period` |
+| 補間の分割数 | `interpolate` |
+
+フレームは、Timer A の設定値（`timer_a`）と、オペレータごとの Total Level（`tl`）・周波数（`freq`、Hz）を持つ。無音のフレームは `timer_a` が 0 になる。
 
 再生条件はデータごとに違うので、`CsmVoice` は発音を始めるたびに次の設定をする。
 
@@ -224,56 +226,47 @@ YM2608（8MHz）で `FRAME_PERIOD = 20`、補間なし（`INTERPOLATE` が 1 に
 
 CSM 次数が予約したオペレータ数より大きいデータは、並び順の先頭（周波数の低い正弦波）から割り当て、残りは鳴らさない。
 
-### 8.1 VOICE.dat
+### 8.1 データの作成条件
 
-`src/synth/voice/csm/VOICE.dat` は、音声を CSM 分析して求めたパラメータを持つ C のコードで、`BuiltinCsmPhrases.cpp` が include する。`frame_data[]` の 1 要素が 1 フレームにあたり、Timer A の設定値（`Pitch`）と、オペレータごとの Total Level（`TL`）・周波数（`Freq`、Hz）を持つ。無音のフレームは `Pitch` が 0、`TL` が全て `0x7f` になる。
+再生データは、音声をホスト側で CSM 分析して作る。本機は受け取った値をそのまま再生するので、次の条件は分析のときに満たしておく。
 
-現在のデータの生成条件は次のとおり。
+| 項目 | 推奨 | 理由 |
+|---|---|---|
+| CSM 次数 | `CSM_N_MAX`（`src/config.h`）以下 | 予約したオペレータより多い正弦波は鳴らない |
+| 分析時のサンプリング周波数 | 11.025kHz（44.1kHz を 1/4 に間引く） | 分析は、サンプリング周波数の 1/2 までの帯域に正弦波を配置する。間引かないと、発音できる上限（[8.2 節](#82-フレームパラメータの書き込み)）を超える正弦波が増える（[ADR 0006](../ADR/0006-voice-dat-decimation-4.md)） |
+| フレーム周期 | 10ms | 破裂音のように短い時間で変わる音を表す（[ADR 0008](../ADR/0008-voice-dat-frame-period-10ms.md)） |
+| 補間の分割数 | 1（補間なし） | フレーム周期 20ms のデータで、補間の有無の差が聴き取れなかった（[ADR 0007](../ADR/0007-csm-interpolation-steps-from-analysis.md)） |
+| ピッチ軌跡 | オクターブ誤りと外れ値を補正する | 声の高さが急に跳ぶのを防ぐ |
 
-| 項目 | 値 |
-|------|----|
-| 元データ | 44.1kHz、モノラルの音声 |
-| CSM 次数 | 12（`CSM_N`） |
-| フレーム周期 | 10ms（`FRAME_PERIOD`）、832 フレーム |
-| フレーム長 | 2048 点 |
-| CSM 分析のサンプリング周波数 | 11.025kHz（1/4 に間引く） |
-| 補間の分割数 | 1（`INTERPOLATE`、補間なし） |
-| ピッチ軌跡 | オクターブ誤りと外れ値を補正し、周期性のない発音フレームのピッチを前後から補う |
-
-データを作り直すときは次に注意する。
-
-- `CSM_N` は `CSM_N_MAX`（`src/config.h`）以下にする。超えるとビルドエラーになる
-- `kBuiltinPhrases`（`BuiltinCsmPhrases.cpp`）は、音素片の区間を `frame_data[]` の最初と最後のフレーム番号で持つ。Note 番号を `kBuiltinPhrases` の要素数で割った余りで音素片を選ぶ。元データやフレーム周期を変えるとフレーム番号と音声の対応が変わるので、`kBuiltinPhrases` も作り直す。フレーム周期を 20ms から 10ms にしたときは、フレームの開始位置がちょうど 2 倍の刻みになるので、最初と最後のフレーム番号を 2 倍にした（[ADR 0008](../ADR/0008-voice-dat-frame-period-10ms.md)）。ビルド時に検査するのは、区間が `frame_data[]` に収まることだけである
-- CSM 分析は、オペレータの周波数を分析時のサンプリング周波数の 1/2 までの帯域に配置する。44.1kHz のまま分析すると、半数以上のオペレータが発音できる上限（[8.2 節](#82-フレームパラメータの書き込み)）を超えるので、間引いてから分析する。1/3 の間引き（帯域 7.35kHz）でも最上位のオペレータの一部が上限を超えるため、1/4（帯域 5.51kHz）にしている。現在のデータに、上限を超えるオペレータはない（[ADR 0006](../ADR/0006-voice-dat-decimation-4.md)）
-- `INTERPOLATE` は音声の分析時に決める。補間 1 段の時間（Timer B のカウント数 × 288μs）が有声フレームの最短のピッチ周期以下になる、最小の分割数を目安とする。`1` で補間なしになる。分割数を変えても `frame_data[]` は変わらないので、`kBuiltinPhrases` を作り直す必要はない。現在のデータは補間しない。フレーム周期 20ms のデータで、目安に従った N = 5 と実機で聴き比べて、差がわからなかったためである。分割数を分析時に決める理由、比べた案、聴き比べの結果は [ADR 0007](../ADR/0007-csm-interpolation-steps-from-analysis.md)
-- `Pitch` は Timer A の 1 カウントを 18μs として求める。Timer B のカウント数は、刻みを 288μs として、`FRAME_PERIOD` を `INTERPOLATE` で割った時間から換算する（`CsmPhrase.h` の `CsmTimerBCount()`、端数は切り上げ）。Timer A の刻みはその 1/16 の 18μs にあたる。本機の前提（YM2608 を 8MHz、YM2203 を 4MHz）では、いずれもこの μs になる（[spec_opn.md](../hardware/spec_opn.md#71-機能差分)、[ADR 0005](../ADR/0005-opna-timer-count.md)）
+- 補間する場合は、補間 1 段の時間（Timer B のカウント数 × 288μs）が有声フレームの最短のピッチ周期以下になる、最小の分割数を目安とする
+- `timer_a` は、Timer A の 1 カウントを 18μs として、ピッチ周期 P（μs）から `1024 − P / 18` で求める。Timer B のカウント数は、刻みを 288μs として、`period` を `interpolate` で割った時間から換算する（`CsmPhrase.h` の `CsmTimerBCount()`、端数は切り上げ）。Timer A の刻みはその 1/16 の 18μs にあたる。本機の前提（YM2608 を 8MHz、YM2203 を 4MHz）では、いずれもこの μs になる（[spec_opn.md](../hardware/spec_opn.md#71-機能差分)、[ADR 0005](../ADR/0005-opna-timer-count.md)）
 
 ### 8.2 フレームパラメータの書き込み
 
-`CsmVoice::writeFrameParametersToModules()` は、補間の 1 段ごとに（Timer B のオーバーフローごとに）予約した各 Dock の CH3 へ次を書き込む。値は [8.3 節](#83-フレーム間の補間) で補間したもの。オペレータは `frame_data[]` の並び順に、予約 Dock の先頭から 4 個ずつ割り当てる。
+`CsmVoice::writeFrameParametersToModules()` は、補間の 1 段ごとに（Timer B のオーバーフローごとに）予約した各 Dock の CH3 へ次を書き込む。値は [8.3 節](#83-フレーム間の補間) で補間したもの。オペレータはフレーム内の並び順に、予約 Dock の先頭から 4 個ずつ割り当てる。
 
 | パラメータ | 書き込む値 |
 |------------|------------|
-| Timer A | `Pitch` を、全ての予約 Dock に書く。無音のフレームの 0 は書かず、直前の値を保つ（[8.3 節](#83-フレーム間の補間)）。相対モードのフレーズでは、Note 番号に応じて変換した値を使う（[design_csm_user_bank.md](design_csm_user_bank.md#62-ピッチモード)） |
-| Total Level | `TL` を書く。ただし BLOCK 7 でも F-Number が収まらないオペレータは `0x7f`（消音） |
-| Block / F-Number | `Freq` から換算する |
+| Timer A | `timer_a` を、全ての予約 Dock に書く。無音のフレームの 0 は書かず、直前の値を保つ（[8.3 節](#83-フレーム間の補間)）。相対モードのフレーズでは、Note 番号に応じて変換した値を使う（[design_csm_user_bank.md](design_csm_user_bank.md#62-ピッチモード)） |
+| Total Level | `tl` を書く。ただし BLOCK 7 でも F-Number が収まらないオペレータは `0x7f`（消音） |
+| Block / F-Number | `freq` から換算する |
 
-F-Number は `CsmVoice::CalcFNumber()` が `37.75 × Freq / 2^BLOCK` で求め、11bit に収まる最小の BLOCK を選ぶ。係数は YM2203（4MHz）と YM2608（8MHz）で同じになる。BLOCK 7 でも収まらない約 6.9kHz を超える周波数は発音できない（[10 章](#10-既知の制約)）。
+F-Number は `CsmVoice::CalcFNumber()` が `37.75 × freq / 2^BLOCK` で求め、11bit に収まる最小の BLOCK を選ぶ。係数は YM2203（4MHz）と YM2608（8MHz）で同じになる。BLOCK 7 でも収まらない約 6.9kHz を超える周波数は発音できない（[10 章](#10-既知の制約)）。
 
 ### 8.3 フレーム間の補間
 
-`CsmVoice` は 1 フレームを `INTERPOLATE` 段に分けて再生する。各段で `CsmVoice::interpolateStep()` が、直前のフレームの値から `frame_data[frame]` の値へ `Pitch`・`TL`・`Freq` を直線補間する。無音との境目の扱いは下に示す。
+`CsmVoice` は 1 フレームを `interpolate` 段に分けて再生する。各段で `CsmVoice::interpolateStep()` が、直前のフレームの値からそのフレームの値へ `timer_a`・`tl`・`freq` を直線補間する。無音との境目の扱いは下に示す。
 
-- 1 段目で直前のフレームの値を起点として保存し、k 段目（0 始まり）の値を `起点 + (目標 − 起点) × (k + 1) / INTERPOLATE` で求める。段ごとに起点から計算し直すので、差が `INTERPOLATE` より小さくても途中の段で値が動き、最後の段は必ず目標の値になる
-- 無音のフレーム（`Pitch` が 0）と発音するフレームの境目では、`TL` だけを補間する。無音のフレームの `Pitch` と `Freq` には意味がなく、補間の起点や目標にすると、音の高さや音色が滑るためである
-  - 無音のフレームでは、`Pitch` と `Freq` は直前の値を保つ。`Pitch` の 0 をそのまま書くと、Timer A が最も長い約 18.4ms の周期で動く。Timer A は設定値をオーバーフローのときに読み直すので、次に発音するときの Key ON が遅れる。これは補間しないデータでも起きる
-  - 無音から発音に移るフレームでは、`Pitch` と `Freq` を最初の段からそのフレームの値にする
+- 1 段目で直前のフレームの値を起点として保存し、k 段目（0 始まり）の値を `起点 + (目標 − 起点) × (k + 1) / interpolate` で求める。段ごとに起点から計算し直すので、差が `interpolate` より小さくても途中の段で値が動き、最後の段は必ず目標の値になる
+- 無音のフレーム（`timer_a` が 0）と発音するフレームの境目では、`tl` だけを補間する。無音のフレームの `timer_a` と `freq` には意味がなく、補間の起点や目標にすると、音の高さや音色が滑るためである
+  - 無音のフレームでは、`timer_a` と `freq` は直前の値を保つ。`timer_a` の 0 をそのまま書くと、Timer A が最も長い約 18.4ms の周期で動く。Timer A は設定値をオーバーフローのときに読み直すので、次に発音するときの Key ON が遅れる。これは補間しないデータでも起きる
+  - 無音から発音に移るフレームでは、`timer_a` と `freq` を最初の段からそのフレームの値にする
   - 再生開始の前は無音とみなす。先頭の無音のフレームには保つ値がないので、約 10ms の固定周期（`kLeadingSilenceTimerA`）を使う。フレームは番号順に 1 回ずつ読む（`CsmPhrase::ReadFrame()`）ので、最初に発音するフレームのピッチを先読みすることはしない
-- 音素片の再生開始時は、補間の起点の `TL` を `0x7f`（消音）にする。最初のフレームの値に届くのは `INTERPOLATE` 段目である
-- 最終フレームも `INTERPOLATE` 段すべてを再生してから停止する
-- `INTERPOLATE` が 1 のときは補間せず、1 フレームを 1 段で再生する
+- フレーズの再生開始時は、補間の起点の `tl` を `0x7f`（消音）にする。最初のフレームの値に届くのは `interpolate` 段目である
+- 最終フレームも `interpolate` 段すべてを再生してから停止する
+- `interpolate` が 1 のときは補間せず、1 フレームを 1 段で再生する
 
-`TL` は振幅の対数に比例するので、`TL` の直線補間は、振幅を対数領域で直線補間することにあたる。
+`tl` は振幅の対数に比例するので、`tl` の直線補間は、振幅を対数領域で直線補間することにあたる。
 
 ---
 

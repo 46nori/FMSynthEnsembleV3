@@ -261,8 +261,8 @@ Queue Full への耐性: Producer は `xQueueSend*(..., 0)` を使い、ブロ�
 | `gResetPulseSeq` | MidiEngineTask (Core1) | MidiPanelTask (Core0)、InfoScreenTask (Core0、`BUILD_I2C_DISPLAY=ON`時) | `volatile uint32_t` |
 | `gToneBankUnloadSeq` | MidiEngineTask (Core1) | SmfPlayerTask、UsbMidiTask (Core0) | `std::atomic<uint32_t>` |
 | 読み込んだ音色バンク（`ToneBank`） | SmfPlayerTask、UsbMidiTask (Core0)。ミューテックスと状態で排他 | MidiEngineTask (Core1) | `std::atomic<bool>` で公開 |
-| CSM ユーザーバンクの登録表 | `UsbMidiTask` (Core0) | MidiEngineTask、CsmFrameTask (Core1) | 状態とアドレスを `std::atomic` で公開 |
-| CSM ユーザーバンクの使用中フレーズ（検索で選んだもの、発音中のもの） | MidiEngineTask、CsmFrameTask (Core1)。変数ごとに 1 タスク | `UsbMidiTask` (Core0) | `std::atomic` |
+| CSM ユーザーバンクの登録表 | `UsbMidiTask`、`SmfPlayerTask` (Core0)。ミューテックスと状態で排他 | MidiEngineTask、CsmFrameTask (Core1) | 状態とアドレスを `std::atomic` で公開 |
+| CSM ユーザーバンクの使用中フレーズ（検索で選んだもの、発音中のもの） | MidiEngineTask、CsmFrameTask (Core1)。変数ごとに 1 タスク | `UsbMidiTask`、`SmfPlayerTask` (Core0) | `std::atomic` |
 | `gPendingReset` | `MidiIpcSendStreamReset`、`MidiIpcSendMidiControl` (Core0) / `MidiEngineTask` (Core1) | MidiEngineTask (Core1) | `std::atomic<bool>` |
 | `gListFilesRequest`（`smf_player_task.cpp` 内） | InfoScreenTask（一覧の作成） | SmfPlayerTask (Core0) | `std::atomic` のポインタ。依頼の実体は呼び出し元のスタックにあり、`done` が立つまで呼び出し元が待つ |
 | `gResetStatus` | MidiEngineTask (Core1) | InfoScreenTask (Core0) | `std::atomic<uint32_t>`。規格、音色セット、固定の有無を 1 語にまとめ、別の Reset の内容と混ざらないようにする。`gResetPulseSeq` を進める前に release で書き、変化を見てから acquire で読む |
@@ -295,7 +295,7 @@ CSM ユーザーバンクは、登録した大きなデータをキューで送�
 | Panel のジョイスティック状態・LED モード（`MidiPanelController` 経由） | ジョイスティック状態は `MidiPanelTask`（`Tick()`）、LED モードは `InfoScreenTask`（`SetLedMode()`） | ジョイスティック状態は `InfoScreenTask`、LED モードは `MidiPanelTask`（[design_midi_panel.md](../midi_panel/design_midi_panel.md#8-並行性所有権)） |
 | `gMidiQueue` への書き込み | `UsbMidiTask`、`SmfPlayerTask`（`BUILD_SD_CARD=ON` 時。[design_smf_player.md](../smf/design_smf_player.md#5-gmidiqueue-への合流) 参照。`gMidiControlQueue` 同様、複数 Producer を許容） | `MidiEngineTask`（`xQueueReceive`） |
 | `gMidiControlQueue` への書き込み | `UsbMidiTask`、`MidiPanelTask`、`DebugTask`、`SmfPlayerTask`、`InfoScreenTask`（いずれも `MidiIpcSendMidiControl`。FreeRTOS Queue は複数 Producer を許容する） | `MidiEngineTask`（`xQueueReceive`） |
-| CSM ユーザーバンク（登録表とデータ領域） | `UsbMidiTask` のみ。`app` 層のミューテックスで直列にする（[design_csm_user_bank.md](../synth/design_csm_user_bank.md#7-並行性と所有権)） | `MidiEngineTask`、`CsmFrameTask` |
+| CSM ユーザーバンク（登録表とデータ領域） | `UsbMidiTask`、`SmfPlayerTask`（`BUILD_SD_CARD=ON` 時）。`app` 層のミューテックスと、ファイルの読み込み中の状態で排他する（[design_csm_user_bank.md](../synth/design_csm_user_bank.md#7-並行性と所有権)） | `MidiEngineTask`、`CsmFrameTask` |
 | NJU72343（`VolumeController`経由のPIO 2-wire serial書き込み・シャドウ状態） | 起動時（スケジューラ開始前）は`Platform::Initialize()`と`main.cpp`、実行時は`InfoScreenTask`（`Settings > Volume`画面）。デバッグ専用の例外として`DebugTask`の`vraw`/`volzc`も書き込み可 | `InfoScreenTask`（`GetChannelVolume()`）、`DebugTask`の`vol` |
 
 `VolumeController`が使う`extern/NJU72343-library`には、FM バスの`opn_piolib`のようなロック機構が無い。`InfoScreenTask`（優先度2）と`DebugTask`（優先度1）は同じCore0上で動作し、優先度の高い`InfoScreenTask`は`DebugTask`をプリエンプトできる。Volume画面の操作中にデバッガの音量コマンドを実行すると、PIO 2-wire serial送信とシャドウ状態更新の間に割り込まれる可能性がある。実チップの値とシャドウ値が一時的に不一致になり得る既知の制約とし、ロックによる保護は行わない。デバッグ用コマンドとVolume画面は同時に操作しない。

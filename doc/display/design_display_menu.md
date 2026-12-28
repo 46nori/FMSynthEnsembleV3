@@ -243,20 +243,21 @@ src/app/
     ├── screen_volume.h/cpp         # Volume画面
     ├── screen_system_info.h/cpp    # System Info画面
     ├── screen_tone.h/cpp           # Tone Set画面
+    ├── screen_csm.h/cpp            # CSM Set画面（BUILD_SD_CARD=ON かつ ENABLE_CSM が1のとき）
     ├── screen_smf.h/cpp            # Play SMF / Playlist / Play Options / Transport（BUILD_SD_CARD=ON時のみ）
     ├── level_widgets.h             # RealtimeLevelWidget / VolumeDbWidget / VolumeOffsetWidget / RhythmLevelWidget / VolumeItem
     ├── tempo_widgets.h             # TempoPercentWidget / TempoScaleWidget
     └── joystick_input_adapter.h/cpp
 ```
 
-**画面モジュールの分け方**: 画面定義は、互いに独立な関心事（機器設定、音量、システム情報、音色セット、SMF再生）ごとに`screen_*.cpp`へ分ける。各モジュールは、起動時に1回呼ぶ構築関数（`BuildXxxScreen()`）と、毎周期呼ぶ同期関数（`SyncXxx()`）を公開する。`SyncXxx()`は、自分の画面が表示中かどうかの判定と再描画までを自分で行う。`menu_screens.cpp`は各画面を組み立ててHome画面にぶら下げ、同期関数を入力処理の前後に振り分けるだけで、`InfoScreenTask`が使うのは`BuildRootScreen()`・`SetMenu()`・`SyncBeforeInput()`・`SyncAfterInput()`の4つに限る。
+**画面モジュールの分け方**: 画面定義は、互いに独立な関心事（機器設定、音量、システム情報、音色セット、CSMデータ、SMF再生）ごとに`screen_*.cpp`へ分ける。各モジュールは、起動時に1回呼ぶ構築関数（`BuildXxxScreen()`）と、毎周期呼ぶ同期関数（`SyncXxx()`）を公開する。`SyncXxx()`は、自分の画面が表示中かどうかの判定と再描画までを自分で行う。`menu_screens.cpp`は各画面を組み立ててHome画面にぶら下げ、同期関数を入力処理の前後に振り分けるだけで、`InfoScreenTask`が使うのは`BuildRootScreen()`・`SetMenu()`・`SyncBeforeInput()`・`SyncAfterInput()`の4つに限る。
 
 同期を入力処理（`JoystickInputAdapter::observe()`）の前後に分けるのは、順序に意味があるため。
 
 | 関数 | 呼ぶ位置 | 呼び出す同期関数 | 理由 |
 |---|---|---|---|
 | `SyncBeforeInput()` | 入力処理の前 | `SyncSettings()`・`SyncVolume()` | デバッガなどによる変更を取り込んだ値から編集を始めるため |
-| `SyncAfterInput()` | 入力処理の後 | `RescanSdCard()`・`SyncSmf()`・`SyncToneSet()`・`SyncSystemInfo()` | 入力で起きた画面遷移（Transport画面への出入りなど）を同じ周期の判定に含めるため |
+| `SyncAfterInput()` | 入力処理の後 | `RescanSdCard()`・`SyncSmf()`・`SyncToneSet()`・`SyncCsmSet()`・`SyncSystemInfo()` | 入力で起きた画面遷移（Transport画面への出入りなど）を同じ周期の判定に含めるため |
 
 ```mermaid
 flowchart TD
@@ -266,12 +267,14 @@ flowchart TD
     Root --> SysInfo["screen_system_info"]
     Root --> Tone["screen_tone"]
     Root -->|"BUILD_SD_CARD=ON"| Smf["screen_smf"]
+    Root -->|"BUILD_SD_CARD=ON かつ ENABLE_CSM"| Csm["screen_csm"]
     Root --> Ctx["menu_context"]
     Settings --> Ctx
     Volume --> Ctx
     SysInfo --> Ctx
     Tone --> Ctx
     Smf --> Ctx
+    Csm --> Ctx
 ```
 
 LcdMenuのコールバック（`ItemCommand`の`void(*)()`、Widgetの`onChange`）は引数を取らない、または型が固定の関数ポインタで、対象の画面やWidgetを渡せない。そのため各モジュールは状態をファイルスコープの静的変数で持ち、画面遷移と再描画に使う`LcdMenu`は`menu_context`が1つ保持する。画面をクラスにしても静的変数は残るため、クラス化はしていない。
@@ -336,6 +339,7 @@ flowchart TD
     Root --> Playlist["Playlist"]
     Root --> PlayOptions["Play Options"]
     Root --> ToneSet["Tone Set"]
+    Root --> CsmSet["CSM Set"]
     Root --> Settings["Settings"]
 
     subgraph PlayOptionsItems["Play Optionsの項目"]
@@ -369,11 +373,12 @@ flowchart TD
 
 | 画面 | 内容 |
 |---|---|
-| **Play SMF** | `Platform::ForEachSmfFile()`で列挙したSDカード上のファイルを、ファイルごとに1行の`ItemCommand`として並べる。PUSHで再生を始め、Transport画面へ移る。シリアルデバッガの`Ls`/`Play <index>`と同じ番号体系。ファイルが無いときは`(no files)`。起動時にSDカードを読めなかったときは、一覧の代わりに`SD card not ready`と`Push to rescan`を出す。`Push to rescan`をPUSHするとカードを読み直し、Play SMF・Playlist・Tone Setの一覧を作る（`RescanSdCard()`）。読めなければ同じ表示に戻る |
+| **Play SMF** | `Platform::ForEachSmfFile()`で列挙したSDカード上のファイルを、ファイルごとに1行の`ItemCommand`として並べる。PUSHで再生を始め、Transport画面へ移る。シリアルデバッガの`Ls`/`Play <index>`と同じ番号体系。ファイルが無いときは`(no files)`。起動時にSDカードを読めなかったときは、一覧の代わりに`SD card not ready`と`Push to rescan`を出す。`Push to rescan`をPUSHするとカードを読み直し、Play SMF・Playlist・Tone Set・CSM Setの一覧を作る（`RescanSdCard()`）。読めなければ同じ表示に戻る |
 | **Playlist** | `Platform::ForEachPlaylistFile()`で列挙した`playlist`フォルダ内のファイルを名前昇順で並べる。PUSHで`SmfPlayer::RequestPlayPlaylist(position)`を呼び、Transport画面へ移る。フォルダが無い、または空のときは`(no files)`。起動時にSDカードを読めなかったときはPlay SMFと同じ |
 | **Now Playing** | 再生中（`Playing`/`Paused`）なら Transport 画面へ直接移る（`OpenNowPlaying()`）。`Idle` のときは何もしない |
 | **Play Options** | `Repeat`（`ItemCommand`: Off/1/Loop）・`Shuffle`（`ItemCommand`: Off/On）・`Playback`（`ItemCommand`: Single/Cont.）・`Tempo`（`VolumeItem`: 曲開始時の既定テンポ倍率）の再生制御設定 |
 | **Tone Set** | 先頭に`Auto (GM)`のようにリセットに従う項目（括弧内は今のROMの音色セット）、続けてROMの音色セット`GM`・`XG`・`GS`（選ぶと固定する）、続けて`tone` フォルダの `.wopn`（拡張子は表示しない）を`ItemCommand`で並べる。ROMに登録がない音色セット（今は`GS`）は`ItemLabel`で` GS (n/a)`と表示し、選べない。使用中のものに`*`を付ける。PUSHで`SmfPlayer::RequestSelectToneSet(position)`を呼ぶ（[design_tone_bank.md](../synth/design_tone_bank.md#3-音色セットの選択と読み込み)）。`BUILD_SD_CARD=OFF`ではROMの音色セットだけで、`ToneBankSelectRomSet()`を直接呼ぶ。GM/XG/GSのResetで切り替わったときは、Autoの括弧内が追従する。SysEx の音色を使用中は、どの項目にも`*`を付けない |
+| **CSM Set** | 先頭に`None`（登録した CSM データをすべて消去する）、続けて`csm`フォルダの`.syx`（拡張子は表示しない）を`ItemCommand`で並べる。PUSHで`SmfPlayer::RequestSelectCsmSet(position)`を呼ぶ。読み込みの開始と結果は、Tone Setと同じくステータス行に出す。`*`は最後に読み込んだファイルに付け、1本も登録がなければ`None`に付ける。読み込んだ後にSysExで登録か消去をすると、ファイルの`*`は外れる（[design_csm_user_bank.md](../synth/design_csm_user_bank.md#52-sd-カードのファイル)）。`BUILD_SD_CARD=OFF`か`ENABLE_CSM`が0のビルドにはこの画面がない |
 | **Transport** | `Pause`/`Resume`・`Stop`・`Next`・`Prev`・`Tempo`。曲を選んだときに移り、再生が終わると元の一覧へ戻る |
 | **Settings** | `LED Mode`（`ItemToggle`、[7.3節](#73-led表示モード切替settings--led-mode)）・`RhythmVol`（`VolumeItem`、[7.5節](#75-リズム音量補正settings--rhythmvol)）・`Volume`（[7.4節](#74-音量調整settings--volume)）・`System Info`（`ItemLabel`） |
 | **Volume** | 先頭にミキサー出力のオフセットを調整する`OutOffset`行、続いてNJU72343の全16CHを1行1CHで並べ、`PUSH`で編集モードに入り0.5dB単位（Mute含む）で個別調整する読み取り/書き込み画面。常時ミュート対象CHは表示のみで編集不可（[7.4節](#74-音量調整settings--volume)） |

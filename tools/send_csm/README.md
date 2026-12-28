@@ -35,7 +35,7 @@ python3 send_csm.py --erase all
 | 引数 | 既定 | 内容 |
 |---|---|---|
 | `[FILE]` | 標準入力 | JSON ファイル。`-` でも標準入力になる |
-| `--bank LSB` | 1 | バンク LSB（1–127） |
+| `--bank LSB` | 1 | バンク LSB（0–127） |
 | `--bank-msb MSB` | 125 | `--audition` で送るバンク MSB（1–127）。`CSM_BANK_MSB` を変えてビルドしたときに合わせる。登録データには含まれないので、`--audition` と一緒にだけ指定できる |
 | `--program N` | 0 | Program Change の値（0–127） |
 | `--key LO[-HI]` | `0-127` | キー範囲。1 つだけ書くとそのキーだけになる |
@@ -102,4 +102,4 @@ python3 send_csm.py --erase all
 | `frames[].tl` | Total Level（0–127）。`csm_n` 個 |
 | `frames[].freq` | 周波数（Hz、0–16383）。`csm_n` 個を低い順に並べる |
 
-`timer_a`・`tl`・`freq` の意味は `VOICE.dat` の `Pitch`・`TL`・`Freq` と同じである。ただし、最終フレームの `Pitch` に立てる最上位ビット（`0x8000`）は付けない。
+各値をチップに書く方法は [design_csm_frame.md](../../doc/synth/design_csm_frame.md#82-フレームパラメータの書き込み) を参照。

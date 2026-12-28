@@ -11,7 +11,12 @@
 
 #include "CsmUserBank.h"
 
-static_assert(CSM_USER_TRANSFER_TIMEOUT_MS >= 100, "CSM_USER_TRANSFER_TIMEOUT_MS must be 100 or more.");
+// CSM の SysEx のコマンド番号
+constexpr uint8_t kCsmCmdBegin  = 0x10;
+constexpr uint8_t kCsmCmdData   = 0x11;
+constexpr uint8_t kCsmCmdErase  = 0x12;
+constexpr uint8_t kCsmCmdQuery  = 0x13;
+constexpr uint8_t kCsmCmdStatus = 0x14;
 
 /** @brief CSM_STATUS の result */
 enum class CsmSysExResult : uint8_t {
@@ -66,10 +71,9 @@ public:
      * @param cmd     コマンド番号
      * @param payload cmd の次のバイトから sum まで
      * @param len     payload のバイト数
-     * @param now_ms  現在時刻 (ms)
      * @param status  [out] 戻り値が Reply のときの結果
      */
-    Action Handle(uint8_t source, uint8_t cmd, const uint8_t* payload, uint16_t len, uint32_t now_ms,
+    Action Handle(uint8_t source, uint8_t cmd, const uint8_t* payload, uint16_t len,
                   CsmSysExStatus& status);
 
     /**
@@ -80,24 +84,39 @@ public:
      */
     bool FinishErase(bool timed_out, CsmSysExStatus& status);
 
+    /**
+     * @brief 登録と消去を 1 つの送り元に限り、登録済みのフレーズをすべて消去する
+     * @details 受信中の転送は捨てる。EndExclusive() までの間、ほかの送り元の CSM_BEGIN と CSM_ERASE は
+     *          Busy で拒否する。IsExclusiveReady() が true を返すまで待ってから登録する
+     */
+    void BeginExclusive(uint8_t source);
+
+    /** @brief 消去したフレーズの回収を試みる。すべて回収し、ほかの送り元の消去も終わっていれば true */
+    bool IsExclusiveReady();
+
+    /** @brief 送り元の制限をやめる。受信中の転送は捨てる */
+    void EndExclusive();
+
 private:
     CsmSysExResult handleBegin(const uint8_t* payload, uint16_t len);
     Action         handleData(const uint8_t* payload, uint16_t len, CsmSysExResult& result);
     CsmSysExResult handleErase(const uint8_t* payload, uint16_t len);
 
-    bool           isBusyFor(uint8_t source, uint32_t now_ms) const;
+    bool           isBusyFor(uint8_t source) const;
     void           abortTransfer();
     CsmSysExStatus makeStatus(CsmSysExResult result, uint8_t cmd) const;
 
     CsmUserBank& bank_;
 
     // 受信中の転送
-    bool     receiving_       = false;
-    uint8_t  source_          = 0;
-    uint32_t last_ms_         = 0;  // 最後に転送を受け取った時刻
-    uint8_t  csm_n_           = 0;
-    uint16_t next_block_      = 0;
-    uint16_t frames_left_     = 0;
+    bool     receiving_   = false;
+    uint8_t  source_      = 0;
+    uint8_t  csm_n_       = 0;
+    uint16_t next_block_  = 0;
+    uint16_t frames_left_ = 0;
 
     bool erasing_ = false;  // FinishErase() を待っている
+
+    bool    exclusive_        = false;
+    uint8_t exclusive_source_ = 0;
 };

@@ -23,6 +23,9 @@
 
 #if BUILD_SD_CARD
 #include "screen_smf.h"
+#if ENABLE_CSM
+#include "screen_csm.h"
+#endif
 #endif
 
 namespace AppUi {
@@ -33,6 +36,10 @@ MenuScreen* g_rootScreen = nullptr;
 MenuScreen* g_toneSetScreen = nullptr;  // ItemSubMenuがポインタ変数への参照を保持する
 
 #if BUILD_SD_CARD
+#if ENABLE_CSM
+MenuScreen* g_csmSetScreen = nullptr;
+#endif
+
 void OnNowPlaying() {
     OpenNowPlaying(g_rootScreen);
 }
@@ -53,12 +60,18 @@ MenuScreen* BuildRootScreen(const InfoScreenTaskContext& ctx) {
 
 #if BUILD_SD_CARD
     const SmfScreens smf = BuildSmfScreens();
+#if ENABLE_CSM
+    g_csmSetScreen = BuildCsmSetScreen();
+#endif
     g_rootScreen = new MenuScreen(std::vector<MenuItem*>{
         ITEM_COMMAND("Now Playing", &OnNowPlaying),
         ITEM_SUBMENU("Play SMF", smf.playSmf),
         ITEM_SUBMENU("Playlist", smf.playlist),
         ITEM_SUBMENU("Play Options", smf.playOptions),
         ITEM_SUBMENU("Tone Set", g_toneSetScreen),
+#if ENABLE_CSM
+        ITEM_SUBMENU("CSM Set", g_csmSetScreen),
+#endif
         ITEM_SUBMENU("Settings", settingsScreen),
     });
 #else
@@ -98,8 +111,14 @@ void SyncAfterInput() {
 #if BUILD_SD_CARD
     if (RescanSdCard()) {
         LoadToneFiles();
+#if ENABLE_CSM
+        LoadCsmFiles();
+#endif
     }
     SyncSmf();
+#if ENABLE_CSM
+    SyncCsmSet();
+#endif
 #endif
     SyncToneSet();
     SyncSystemInfo();

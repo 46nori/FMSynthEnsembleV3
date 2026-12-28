@@ -12,7 +12,7 @@ struct InfoScreenTaskContext;
 
 /**
  * @brief LcdMenuの画面ツリー
- * @details Home配下にNow Playing / Play SMF / Playlist / Play Options / Settingsを持つ（System InfoはSettings配下）。
+ * @details Home配下にNow Playing / Play SMF / Playlist / Play Options / Tone Set / CSM Set / Settingsを持つ（System InfoはSettings配下）。
  *          extern/LcdMenuのオブジェクトグラフを組み立てるappの合成ルート。各画面の構築と
  *          同期処理は画面ごとのモジュール（screen_*.h）が持ち、ここではHome画面の組み立てと
  *          同期処理の振り分けだけを行う。

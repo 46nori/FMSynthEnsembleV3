@@ -24,6 +24,7 @@
 #include "init.h"
 #include "task_config.h"
 #include "tone_bank_loader.h"
+#include "csm_bank_loader.h"
 #include "config.h"
 #include "PlaybackSequence.h"
 #include "fixtures/smf_test_fixtures.h"
@@ -42,7 +43,7 @@ constexpr uint8_t kMaxSmfTracks = 25;
 // ---------------------------------------------------------------------------
 
 enum class SmfCommand : uint8_t {
-    Play, PlayPlaylist, Stop, Pause, Resume, Next, Prev, SetRepeat, SetShuffle, SetPlaybackMode, SetTempoScale, SetDefaultTempoScale, Ls, Mount, SelectToneSet, ToneList
+    Play, PlayPlaylist, Stop, Pause, Resume, Next, Prev, SetRepeat, SetShuffle, SetPlaybackMode, SetTempoScale, SetDefaultTempoScale, Ls, Mount, SelectToneSet, ToneList, SelectCsmSet, CsmList
 };
 
 struct SmfCommandMessage {
@@ -114,6 +115,9 @@ void ServiceListFilesRequest() {
         break;
     case SmfPlayer::FileList::Tone:
         request->result = Platform::ForEachToneFile(request->visitor, request->context);
+        break;
+    case SmfPlayer::FileList::Csm:
+        request->result = Platform::ForEachCsmFile(request->visitor, request->context);
         break;
     }
     vTaskPrioritySet(nullptr, TASK_PRIORITY_SMF_PLAYER);
@@ -429,9 +433,10 @@ public:
         PublishStatus();
     }
 
-    // 音色セットを切り替える。読み込みの間はイベントを送れないので、再生中なら発音を止め、
+    // 音色セットか CSM データのセットを切り替える（selectはSelectToneSet()かSelectCsmSet()）。
+    // 読み込みの間はイベントを送れないので、再生中なら発音を止め、
     // 読み込みにかかった分だけ以降の発火時刻を後ろにずらす
-    void HandleSelectToneSet(uint16_t position) {
+    void HandleSelectSet(bool (*select)(uint16_t, void (*)(void*), void*), uint16_t position) {
         const bool playing = state_ == PlayerState::Playing;
         uint64_t remaining_us = 0;
         if (playing) {
@@ -439,7 +444,7 @@ public:
             remaining_us = scheduled_time_us_ > now ? scheduled_time_us_ - now : 0;
         }
         bool stop_notes = playing;
-        const bool selected = SelectToneSet(
+        const bool selected = select(
             position,
             [](void* arg) {
                 if (*static_cast<bool*>(arg)) {
@@ -931,6 +936,8 @@ void SmfPlayer::RequestLs()                            { SendCommand(SmfCommand:
 void SmfPlayer::RequestMount()                         { SendCommand(SmfCommand::Mount, 0); }
 void SmfPlayer::RequestSelectToneSet(uint16_t position) { SendCommand(SmfCommand::SelectToneSet, position); }
 void SmfPlayer::RequestToneList()                      { SendCommand(SmfCommand::ToneList, 0); }
+void SmfPlayer::RequestSelectCsmSet(uint16_t position) { SendCommand(SmfCommand::SelectCsmSet, position); }
+void SmfPlayer::RequestCsmList()                       { SendCommand(SmfCommand::CsmList, 0); }
 
 bool SmfPlayer::ListFiles(FileList list, Platform::SmfFileVisitor visitor, void* context) {
     while (gSmfPlayerTaskHandle == nullptr) {
@@ -958,6 +965,13 @@ void SmfPlayerTask(void* /*param*/) {
 
     static MidiIpcStreamSink sink;
     static SmfPlayerRunner runner(sink);
+
+#if ENABLE_CSM
+    // 読み込みの間、MIDIパネルなどを止めないように優先度を下げる
+    vTaskPrioritySet(nullptr, TASK_PRIORITY_INFO_SCREEN);
+    LoadDefaultCsmSet();
+    vTaskPrioritySet(nullptr, TASK_PRIORITY_SMF_PLAYER);
+#endif
 
     for (;;) {
         const TickType_t wait = runner.WaitTicks();
@@ -998,8 +1012,15 @@ void SmfPlayerTask(void* /*param*/) {
                     break;
                 case SmfCommand::Ls:           runner.HandleLs(); break;
                 case SmfCommand::Mount:        runner.HandleMount(); break;
-                case SmfCommand::SelectToneSet: runner.HandleSelectToneSet(cmd.arg); break;
+                case SmfCommand::SelectToneSet: runner.HandleSelectSet(SelectToneSet, cmd.arg); break;
                 case SmfCommand::ToneList:     runner.HandleToneList(); break;
+#if ENABLE_CSM
+                case SmfCommand::SelectCsmSet: runner.HandleSelectSet(SelectCsmSet, cmd.arg); break;
+                case SmfCommand::CsmList:      PrintCsmSets(); break;
+#else
+                case SmfCommand::SelectCsmSet:
+                case SmfCommand::CsmList:      break;
+#endif
                 }
             }
         } else {

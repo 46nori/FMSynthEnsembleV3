@@ -285,6 +285,7 @@ F0 7D 46 4D <cmd> <payload...> F7
   - CSM ユーザーバンクの登録・消去。メッセージは [spec_csm_sysex.md](../synth/spec_csm_sysex.md)、受信後の処理は [design_csm_user_bank.md](../synth/design_csm_user_bank.md)
   - 音色セットの読み込み。メッセージは [spec_tone_sysex.md](../synth/spec_tone_sysex.md)、受信後の処理は [design_tone_bank.md](../synth/design_tone_bank.md#4-sysex-による読み込み)
 - SMF から受けたものは無視する
+- SD カードの CSM データのファイルも `MidiStreamAssembler` で組み立てる。CSM の登録のメッセージだけを使い、演奏イベントとリセットは Core1 へ送らない（[design_csm_user_bank.md](../synth/design_csm_user_bank.md#52-sd-カードのファイル)）
 - 最大長制限あり（256 バイト、`kMaxSysExLength`）
 - F7 欠落などの異常フレームは破棄
 

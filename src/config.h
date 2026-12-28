@@ -68,15 +68,18 @@ constexpr int MENU_MAX_SMF_FILES = 255;
 // 無効にすると、古い発音が残っている間は新しい発音を開始できなくなるため、通常は有効にする
 #define ENABLE_CSM_START_PREEMPT               1
 
-// CSM ユーザーバンクに登録できるフレーズ数 (1-128)
+// CSM ユーザーバンクの容量
+//   CSM_USER_PHRASE_MAX  : 登録できるフレーズ数 (1-256)。1 件につき約 28 バイトの RAM を使う
+//   CSM_USER_BLOCK_COUNT : データ領域のブロック数 (1-16383)。1 ブロックにつき約 242 バイトの RAM を使う
+// RP2040 は RAM が少ないので半分にする。PICO_RP2040 は pico-sdk をリンクするターゲットにだけ
+// 定義されるので、この 2 つを midi/ と smf/ から参照しないこと
+#if defined(PICO_RP2040) && PICO_RP2040
 #define CSM_USER_PHRASE_MAX                    128
-
-// CSM ユーザーバンクのデータ領域のブロック数 (1-16383)
-// 1ブロックにつき約 242 バイトの RAM を使う。
 #define CSM_USER_BLOCK_COUNT                   256
-
-// 止まった CSM データの転送を、別の送り元が破棄できるようになるまでの時間(ms) (100 以上)
-#define CSM_USER_TRANSFER_TIMEOUT_MS           1000
+#else
+#define CSM_USER_PHRASE_MAX                    256
+#define CSM_USER_BLOCK_COUNT                   512
+#endif
 
 // ------------------------------
 //  FM 音色バンク関連

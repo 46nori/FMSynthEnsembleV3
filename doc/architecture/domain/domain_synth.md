@@ -182,10 +182,6 @@ classDiagram
         +IsRevoked() bool
     }
 
-    class BuiltinCsmPhrase {
-        -first_ / last_ : int
-    }
-
     class CsmUserBank {
         <<singleton>>
         -phrases_ : Phrase[CSM_USER_PHRASE_MAX]
@@ -239,7 +235,6 @@ classDiagram
     CsmVoice --> OpnBase : CH3 / Timer B
     CsmVoice --> ICsmEventSink : Start/Stop（app層が実装）
     CsmVoice --> CsmPhrase : 再生
-    CsmPhrase <|.. BuiltinCsmPhrase
     CsmPhrase <|.. CsmUserBank : 内部クラス Phrase
     CsmVoice --> CsmUserBank : Select
     CsmSysExReceiver --> CsmUserBank : 登録・消去
@@ -258,8 +253,7 @@ classDiagram
 | `ToneBank` | `tone/ToneBank.h/cpp` | Bank / Program から FM 音色を選ぶ（[design_tone_bank.md](../../synth/design_tone_bank.md)）。`NoteChannel` は無音かどうかを `Resolve()` で調べる |
 | `ICsmEventSink` | `voice/ICsmEventSink.h` | CSM Start/Stop 送信先インターフェース（実体は app 層の `CsmEventSink`、[design_csm_frame.md](../../synth/design_csm_frame.md)） |
 | `CsmPhrase` | `voice/csm/CsmPhrase.h` | CSM の再生条件とフレームを読むインターフェース |
-| `BuiltinCsmPhrase` | `voice/csm/BuiltinCsmPhrases.h/cpp` | 内蔵の音素片（`VOICE.dat` の区間）。`GetBuiltinCsmPhrase(note)` で選ぶ |
-| `CsmUserBank` | `voice/csm/CsmUserBank.h/cpp` | SysEx で登録したフレーズの保持・検索・回収（[design_csm_user_bank.md](../../synth/design_csm_user_bank.md)）。`NoteChannel` は、鳴らすデータがあるかを `Contains()` で調べる |
+| `CsmUserBank` | `voice/csm/CsmUserBank.h/cpp` | 登録したフレーズの保持・検索・回収（[design_csm_user_bank.md](../../synth/design_csm_user_bank.md)）。`NoteChannel` は、鳴らすデータがあるかを `Contains()` で調べる |
 | `CsmSysExReceiver` | `voice/csm/CsmSysExReceiver.h/cpp` | 登録用 SysEx の解釈と転送の状態管理。送り元には関わらない |
 | `ToneSysExReceiver` | `tone/ToneSysExReceiver.h/cpp` | 音色の SysEx の解釈と転送の状態管理（[spec_tone_sysex.md](../../synth/spec_tone_sysex.md)） |
 | `VoiceAllocator` | `voice/VoiceAllocator.h/cpp` | 未割り当て Voice のプールと横断調停（シングルトン） |
